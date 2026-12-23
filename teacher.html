@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>教師後台｜寶島公民探險記</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script src="questions.js"></script>
+<style>
+:root{--ink:#23324a;--card:#fffdf6;--u3:#A75A28;--u4:#4267D4;--gold:#f5b700;--ok:#17784a;--bad:#c42e34;--muted:#5f6b82;--line:#e3e8f0}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(#cdeefa,#f4fbff 260px);color:var(--ink);font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 20px}
+header h1{font:400 28px "Huninn","Noto Sans TC",sans-serif;margin:0;flex:1}
+a{color:#1f5fa8}
+main{max-width:1280px;margin:0 auto;padding:0 16px 40px}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:18px;box-shadow:0 5px 0 rgba(35,50,74,.3);padding:16px 18px;margin-bottom:16px}
+.btn{font:700 15px inherit;font-family:inherit;padding:9px 16px;border-radius:999px;border:3px solid var(--ink);background:var(--gold);box-shadow:0 3px 0 var(--ink);cursor:pointer;color:var(--ink)}
+.btn:active{transform:translateY(2px);box-shadow:0 1px 0 var(--ink)}
+.btn.white{background:#fff}.btn.red{background:#ff9a9a}.btn.green{background:#6fdc9a}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{font:inherit;padding:8px 10px;border:2px solid var(--ink);border-radius:10px;background:#fff;color:var(--ink)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.muted{color:var(--muted);font-size:14px}
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.tabs button{font:700 16px inherit;font-family:inherit;padding:9px 16px;border-radius:14px;border:3px solid var(--ink);background:#fff;cursor:pointer;color:var(--ink)}
+.tabs button.on{background:var(--ink);color:#fff}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}
+.kpi{background:#fff;border:2px solid var(--line);border-radius:14px;padding:12px}
+.kpi b{display:block;font-size:28px}
+.kpi span{color:var(--muted);font-size:14px;font-weight:700}
+.tbl{overflow:auto;max-height:70vh;border:2px solid var(--line);border-radius:12px;background:#fff}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#eef4fb;z-index:1}
+td.c{text-align:center;padding:4px;min-width:30px;font-weight:700}
+.c0{background:#f3f5f8;color:#b0b8c4}.c1{background:#ffe0e0}.c2{background:#d3f5e1}.c3{background:#ffe680}
+.legend span{display:inline-block;padding:2px 10px;border-radius:8px;margin-right:6px;font-size:13px;font-weight:700}
+.bar{height:14px;border-radius:7px;background:#e6ebf2;overflow:hidden;min-width:120px}
+.bar i{display:block;height:100%}
+.q{white-space:normal;min-width:280px;max-width:520px;line-height:1.5}
+.lvgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px}
+.lvgrid label{display:flex;gap:8px;align-items:center;background:#fff;border:2px solid var(--line);border-radius:10px;padding:8px 10px;font-weight:700;cursor:pointer}
+.code{font-family:ui-monospace,Consolas,monospace}
+#msg{font-weight:700}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>👩‍🏫 寶島公民探險記・教師後台</h1>
+  <a href="index.html">← 回到遊戲</a>
+</header>
+<main>
+  <section class="panel">
+    <div class="row">
+      <label><b>雲端網址</b></label>
+      <input id="api" style="flex:1;min-width:260px" placeholder="Apps Script 網頁應用程式網址（https://script.google.com/macros/s/…/exec）">
+      <input id="pass" type="password" placeholder="教師密碼" style="width:150px">
+      <button class="btn" id="connect">連線讀取</button>
+      <button class="btn white" id="localBtn" title="讀取這個瀏覽器裡的遊戲紀錄">讀取本機紀錄</button>
+    </div>
+    <div class="muted" style="margin-top:8px">沒有設定雲端也可以使用：在「回報碼匯入」貼上學生的回報碼，或在學生用的平板上開這一頁按「讀取本機紀錄」。</div>
+    <div id="msg" style="margin-top:6px"></div>
+  </section>
+
+  <div class="tabs" id="tabs">
+    <button data-t="prog" class="on">📊 進度總覽</button>
+    <button data-t="items">🔍 題目分析</button>
+    <button data-t="open">🔓 關卡開放</button>
+    <button data-t="codes">🔑 回報碼匯入</button>
+    <button data-t="manage">🧹 學生管理</button>
+  </div>
+
+  <section class="panel" id="tab-prog">
+    <div class="row" style="margin-bottom:12px">
+      <label><b>班級</b></label><select id="clsSel"></select>
+      <label><b>排序</b></label><select id="sortSel"><option value="seat">座號</option><option value="stamps">郵票數</option><option value="stars">星星數</option><option value="updated">最後上線</option></select>
+      <span style="flex:1"></span>
+      <button class="btn white" id="csv1">⬇️ 匯出進度 CSV</button>
+    </div>
+    <div class="kpis" id="kpis"></div>
+    <div class="legend muted" style="margin-bottom:8px"><span class="c0">未挑戰</span><span class="c1">挑戰中（數字＝最佳答對題數）</span><span class="c2">已得郵票</span><span class="c3">金郵票</span></div>
+    <div class="tbl" id="progTbl"></div>
+  </section>
+
+  <section class="panel hidden" id="tab-items">
+    <div class="row" style="margin-bottom:12px">
+      <label><b>班級</b></label><select id="clsSel2"></select>
+      <label><b>關卡</b></label><select id="lvSel"></select>
+      <label><b>計算</b></label><select id="firstSel"><option value="first">只算每位學生第一次作答</option><option value="all">全部作答紀錄</option></select>
+      <span style="flex:1"></span>
+      <button class="btn white" id="csv2">⬇️ 匯出作答紀錄 CSV</button>
+    </div>
+    <div class="muted" style="margin-bottom:8px">題目分析需要雲端作答紀錄。答對率低的題目可以作為課堂再教學的重點（依答對率由低到高排列）。</div>
+    <div class="tbl" id="itemTbl"></div>
+  </section>
+
+  <section class="panel hidden" id="tab-open">
+    <p>勾選要開放給學生的關卡（例如上到哪一節就開到哪一節）。全部勾選＝全部開放。隱藏關卡「玉山之巔」在學生集滿 21 枚郵票後自動開啟。</p>
+    <div class="row" style="margin-bottom:10px">
+      <button class="btn white" data-q="all">全選</button><button class="btn white" data-q="none">全不選</button>
+      <button class="btn white" data-q="u3">只開第三單元</button><button class="btn white" data-q="u4">只開第四單元</button>
+      <span style="flex:1"></span><button class="btn green" id="saveOpen">💾 儲存到雲端</button>
+    </div>
+    <div class="lvgrid" id="lvGrid"></div>
+  </section>
+
+  <section class="panel hidden" id="tab-codes">
+    <p>請學生在遊戲選單按「🔑 成績回報碼」，把整串碼貼在下面（一行一個，可以一次貼很多個）。</p>
+    <textarea id="codeIn" rows="7" style="width:100%" class="code" placeholder="BDF1.xxxxx.xx"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="decode">解讀回報碼</button><button class="btn green" id="pushCodes" disabled>⬆️ 寫入雲端</button><span id="codeMsg" class="muted"></span></div>
+  </section>
+
+  <section class="panel hidden" id="tab-manage">
+    <p>重設學生的雲端紀錄（例如座號登記錯誤、同學用錯座號）。重設後無法復原。</p>
+    <div class="row"><input id="rCls" placeholder="班級 例如 601" style="width:150px"><input id="rSeat" placeholder="座號" style="width:100px"><button class="btn red" id="resetBtn">重設這位學生</button></div>
+    <p class="muted">提醒：學生平板上的「離線紀錄」只在雲端連不上時才會使用，不會把已重設的雲端紀錄蓋回來。</p>
+  </section>
+</main>
+
+<script>
+const LEVELS = window.LEVELS, FINAL = window.FINAL_LEVEL, ALL = [...LEVELS, FINAL];
+LEVELS.forEach((l, i) => l.num = i + 1); FINAL.num = '★';
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const need = l => Math.ceil(l.qs.length * 2 / 3);
+let DATA = { students: [], logs: [], config: { openLevels: null } };
+let decoded = [];
+const LSK = 'bdf_teacher_api';
+$('#api').value = localStorage.getItem(LSK) || (window.GAME_CONFIG && window.GAME_CONFIG.API_URL) || '';
+const msg = (t, bad) => { $('#msg').textContent = t; $('#msg').style.color = bad ? 'var(--bad)' : 'var(--ok)'; };
+
+function stats(pr) {
+  let stamps = 0, gold = 0, stars = 0; pr = pr || { lv: {} };
+  LEVELS.forEach(l => { const r = (pr.lv || {})[l.id]; if (r) { if (r.p) stamps++; if (r.g) gold++; stars += r.s || 0; } });
+  const f = (pr.lv || {}).FINAL; if (f) stars += f.s || 0;
+  return { stamps, gold, stars, final: !!(f && f.p) };
+}
+async function post(body) {
+  const url = $('#api').value.trim();
+  const r = await fetch(url, { method: 'POST', body: JSON.stringify(body) });
+  return r.json();
+}
+
+/* ---------- 連線 ---------- */
+$('#connect').onclick = async () => {
+  const url = $('#api').value.trim(); if (!/^https:\/\//.test(url)) return msg('請貼上 Apps Script 網頁應用程式網址', true);
+  localStorage.setItem(LSK, url); msg('讀取中……');
+  try {
+    const r = await post({ action: 'teacher', pass: $('#pass').value });
+    if (!r.ok) return msg('讀取失敗：' + r.error, true);
+    DATA = { students: r.students || [], logs: r.logs || [], config: r.config || { openLevels: null } };
+    msg(`✅ 已讀取 ${DATA.students.length} 位學生、${DATA.logs.length} 筆作答紀錄（${new Date().toLocaleTimeString()}）`);
+    refreshAll();
+  } catch (e) { msg('連線失敗，請確認網址與部署設定（存取權要設為「所有人」）', true); }
+};
+$('#localBtn').onclick = () => {
+  let all = {}; try { all = JSON.parse(localStorage.getItem('bdf_players_v1') || '{}'); } catch (e) {}
+  const list = Object.values(all).map(x => ({ cls: x.cls, seat: x.seat, name: x.name, avatar: x.avatar, progress: x.progress, updated: new Date(x.ts || 0) }));
+  DATA.students = mergeStudents(DATA.students, list);
+  msg(`✅ 讀取這台裝置上的 ${list.length} 筆紀錄`); refreshAll();
+};
+function mergeStudents(a, b) {
+  const map = {}; [...a, ...b].forEach(s => { const k = s.cls + '-' + s.seat; if (!map[k] || new Date(s.updated) > new Date(map[k].updated)) map[k] = Object.assign({}, map[k] || {}, s); });
+  return Object.values(map);
+}
+
+/* ---------- 分頁 ---------- */
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach(x => x.classList.toggle('on', x === b));
+  ['prog', 'items', 'open', 'codes', 'manage'].forEach(t => $('#tab-' + t).classList.toggle('hidden', t !== b.dataset.t));
+});
+function classes() { return [...new Set(DATA.students.map(s => String(s.cls)).concat(DATA.logs.map(l => String(l.cls))))].sort(); }
+function fillCls(sel) { const v = sel.value; sel.innerHTML = `<option value="">全部班級</option>` + classes().map(c => `<option ${c === v ? 'selected' : ''}>${esc(c)}</option>`).join(''); }
+function refreshAll() { fillCls($('#clsSel')); fillCls($('#clsSel2')); renderProg(); renderItems(); renderOpen(); }
+['clsSel', 'sortSel'].forEach(id => $('#' + id).onchange = renderProg);
+['clsSel2', 'lvSel', 'firstSel'].forEach(id => $('#' + id).onchange = renderItems);
+$('#lvSel').innerHTML = `<option value="">全部關卡</option>` + ALL.map(l => `<option value="${l.id}">${l.num}. ${esc(l.title)}</option>`).join('');
+
+/* ---------- 進度總覽 ---------- */
+function rowsFor(cls) {
+  let list = DATA.students.filter(s => !cls || String(s.cls) === cls).map(s => Object.assign({}, s, stats(s.progress)));
+  const k = $('#sortSel').value;
+  list.sort((a, b) => k === 'seat' ? (String(a.cls).localeCompare(String(b.cls)) || (+a.seat - +b.seat)) : k === 'updated' ? new Date(b.updated) - new Date(a.updated) : (b[k] - a[k]) || (+a.seat - +b.seat));
+  return list;
+}
+function fmtTime(t) { const d = new Date(t); return isNaN(d) || d.getTime() < 1e11 ? '' : `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function renderProg() {
+  const cls = $('#clsSel').value, list = rowsFor(cls), n = list.length || 1;
+  const avg = k => (list.reduce((s, x) => s + x[k], 0) / n).toFixed(1);
+  $('#kpis').innerHTML = `<div class="kpi"><b>${list.length}</b><span>學生人數</span></div><div class="kpi"><b>${avg('stamps')}</b><span>平均郵票數（滿分 ${LEVELS.length}）</span></div><div class="kpi"><b>${avg('stars')}</b><span>平均星星數</span></div><div class="kpi"><b>${list.filter(x => x.final).length}</b><span>登上玉山（通關）人數</span></div>`;
+  if (!list.length) { $('#progTbl').innerHTML = '<p style="padding:14px" class="muted">尚無資料。請先連線讀取、讀取本機紀錄或匯入回報碼。</p>'; return; }
+  const head = `<tr><th>班級</th><th>座號</th><th>姓名</th><th>📮</th><th>🌟</th><th>⭐</th><th>最後上線</th>${ALL.map(l => `<th title="${esc(l.title)}" style="text-align:center">${l.num}</th>`).join('')}</tr>`;
+  const body = list.map(s => `<tr><td>${esc(s.cls)}</td><td>${esc(s.seat)}</td><td>${esc(s.name)}</td><td>${s.stamps}</td><td>${s.gold}</td><td>${s.stars}</td><td>${fmtTime(s.updated)}</td>${ALL.map(l => { const r = ((s.progress || {}).lv || {})[l.id]; const c = !r || !r.n ? 0 : r.g ? 3 : r.p ? 2 : 1; return `<td class="c c${c}" title="${esc(l.title)}${r ? `：最佳 ${r.b}/${l.qs.length}，⭐${r.s}，挑戰 ${r.n} 次` : ''}">${r && r.n ? r.b : ''}</td>`; }).join('')}</tr>`).join('');
+  // 每關通過率
+  const passRow = `<tr style="background:#f6f9fd;font-weight:700"><td colspan="7">每關得郵票比例</td>${ALL.map(l => { const p = list.filter(s => (((s.progress || {}).lv || {})[l.id] || {}).p).length; return `<td class="c">${Math.round(p / list.length * 100)}%</td>`; }).join('')}</tr>`;
+  $('#progTbl').innerHTML = `<table>${head}${body}${passRow}</table>`;
+}
+$('#csv1').onclick = () => {
+  const list = rowsFor($('#clsSel').value);
+  const rows = [['班級', '座號', '姓名', '郵票', '金郵票', '星星', '通關', '最後上線', ...ALL.map(l => `${l.num}.${l.title}(最佳答對)`)]];
+  list.forEach(s => rows.push([s.cls, s.seat, s.name, s.stamps, s.gold, s.stars, s.final ? '是' : '', fmtTime(s.updated), ...ALL.map(l => { const r = ((s.progress || {}).lv || {})[l.id]; return r && r.n ? `${r.b}/${l.qs.length}${r.g ? '金' : r.p ? '郵' : ''}` : ''; })]));
+  download('寶島公民-進度.csv', rows);
+};
+function download(name, rows) {
+  const csv = '﻿' + rows.map(r => r.map(v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = name; a.click();
+}
+
+/* ---------- 題目分析 ---------- */
+function renderItems() {
+  const cls = $('#clsSel2').value, lv = $('#lvSel').value, firstOnly = $('#firstSel').value === 'first';
+  let logs = DATA.logs.filter(g => (!cls || String(g.cls) === cls) && (!lv || g.level === lv));
+  if (firstOnly) { const seen = new Set(); logs = logs.slice().sort((a, b) => new Date(a.time) - new Date(b.time)).filter(g => { const k = g.cls + '-' + g.seat + '-' + g.level; if (seen.has(k)) return false; seen.add(k); return true; }); }
+  if (!logs.length) { $('#itemTbl').innerHTML = '<p style="padding:14px" class="muted">尚無作答紀錄（需要雲端連線）。</p>'; return; }
+  const agg = {};
+  logs.forEach(g => (g.detail || []).forEach(([i, ok, h]) => { const k = g.level + '#' + i; const a = agg[k] || (agg[k] = { level: g.level, i, n: 0, ok: 0, h: 0 }); a.n++; a.ok += ok; a.h += h; }));
+  const rows = Object.values(agg).map(a => { const l = ALL.find(x => x.id === a.level); return Object.assign(a, { l, q: l && l.qs[a.i], rate: a.ok / a.n }); }).filter(a => a.q).sort((a, b) => a.rate - b.rate);
+  const TYPE = { choice: '單選', multi: '多選', tf: '是非', order: '排序', match: '配對', classify: '分類' };
+  $('#itemTbl').innerHTML = `<table><tr><th>關卡</th><th>題</th><th>題型</th><th>題目</th><th>作答人次</th><th>答對率</th><th>平均提示</th></tr>${rows.map(a => { const pct = Math.round(a.rate * 100), col = pct < 50 ? 'var(--bad)' : pct < 75 ? 'var(--gold)' : 'var(--ok)'; return `<tr><td>${a.l.num}. ${esc(a.l.title)}</td><td>${a.i + 1}</td><td>${TYPE[a.q.t]}${a.q.card ? '・素養' : ''}</td><td class="q">${esc(a.q.q)}</td><td>${a.n}</td><td><div class="row" style="flex-wrap:nowrap"><div class="bar"><i style="width:${pct}%;background:${col}"></i></div><b>${pct}%</b></div></td><td>${(a.h / a.n).toFixed(1)}</td></tr>`; }).join('')}</table>`;
+}
+$('#csv2').onclick = () => {
+  const rows = [['時間', '班級', '座號', '姓名', '關卡', '答對', '題數', '星星', '提示', '秒數', '各題（題號:對錯:提示）']];
+  DATA.logs.forEach(g => rows.push([new Date(g.time).toLocaleString(), g.cls, g.seat, g.name, g.level, g.correct, g.total, g.stars, g.hints, g.seconds, (g.detail || []).map(d => `${d[0] + 1}:${d[1] ? '對' : '錯'}:${d[2]}`).join(' ')]));
+  download('寶島公民-作答紀錄.csv', rows);
+};
+
+/* ---------- 關卡開放 ---------- */
+function renderOpen() {
+  const o = DATA.config.openLevels;
+  $('#lvGrid').innerHTML = LEVELS.map(l => `<label><input type="checkbox" value="${l.id}" ${!o || o.includes(l.id) ? 'checked' : ''}><span style="color:${l.unit === 3 ? 'var(--u3)' : 'var(--u4)'}">●</span>${l.num}. ${esc(l.title)}</label>`).join('');
+}
+renderOpen();
+document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+  const q = b.dataset.q;
+  document.querySelectorAll('#lvGrid input').forEach(cb => { const l = LEVELS.find(x => x.id === cb.value); cb.checked = q === 'all' || (q === 'u3' && l.unit === 3) || (q === 'u4' && l.unit === 4); });
+});
+$('#saveOpen').onclick = async () => {
+  const ids = [...document.querySelectorAll('#lvGrid input:checked')].map(c => c.value);
+  const val = ids.length === LEVELS.length ? null : ids;
+  try { const r = await post({ action: 'setConfig', pass: $('#pass').value, openLevels: val }); if (!r.ok) return msg('儲存失敗：' + r.error, true); DATA.config = r.config; msg('✅ 已更新開放關卡，學生重新登入或重新整理後生效'); }
+  catch (e) { msg('儲存失敗：請先設定雲端網址與教師密碼', true); }
+};
+
+/* ---------- 回報碼 ---------- */
+function decodeCode(code) {
+  const m = code.trim().match(/^BDF1\.([A-Za-z0-9_-]+)\.([0-9a-z]{2})$/); if (!m) throw new Error('格式不對');
+  let sum = 0; for (const ch of m[1]) sum = (sum * 31 + ch.charCodeAt(0)) % 1296;
+  if (sum.toString(36).padStart(2, '0') !== m[2]) throw new Error('檢查碼不符（可能抄錯）');
+  let b = m[1].replace(/-/g, '+').replace(/_/g, '/'); while (b.length % 4) b += '=';
+  const o = JSON.parse(decodeURIComponent(escape(atob(b))));
+  const lv = {}; Object.entries(o.l || {}).forEach(([id, a]) => lv[id] = { b: a[0], s: a[1], p: !!a[2], g: !!a[3], n: a[4] });
+  return { cls: String(o.c), seat: String(o.s), name: o.n, avatar: o.a || 0, progress: { lv, eq: [], fin: !!(lv.FINAL && lv.FINAL.p), ts: o.t }, updated: new Date(o.t) };
+}
+$('#decode').onclick = () => {
+  decoded = []; const bad = [];
+  $('#codeIn').value.split(/\s+/).filter(Boolean).forEach((c, i) => { try { decoded.push(decodeCode(c)); } catch (e) { bad.push(`第 ${i + 1} 個：${e.message}`); } });
+  DATA.students = mergeStudents(DATA.students, decoded); refreshAll();
+  $('#codeMsg').textContent = `成功 ${decoded.length} 筆${bad.length ? '；失敗：' + bad.join('、') : ''}。已加入「進度總覽」。`;
+  $('#pushCodes').disabled = !decoded.length;
+};
+$('#pushCodes').onclick = async () => {
+  try { const r = await post({ action: 'import', pass: $('#pass').value, records: decoded.map(d => ({ cls: d.cls, seat: d.seat, name: d.name, avatar: d.avatar, progress: d.progress })) }); $('#codeMsg').textContent = r.ok ? `✅ 已寫入雲端 ${r.count} 筆` : '寫入失敗：' + r.error; }
+  catch (e) { $('#codeMsg').textContent = '寫入失敗：請先設定雲端網址與教師密碼'; }
+};
+
+/* ---------- 學生管理 ---------- */
+$('#resetBtn').onclick = async () => {
+  const c = $('#rCls').value.trim(), s = $('#rSeat').value.trim(); if (!c || !s) return msg('請輸入班級與座號', true);
+  if (!confirm(`確定要刪除 ${c} 班 ${s} 號的雲端進度？此動作無法復原。`)) return;
+  try { const r = await post({ action: 'reset', pass: $('#pass').value, cls: c, seat: s }); msg(r.ok ? (r.removed ? `✅ 已重設 ${c} 班 ${s} 號` : '找不到這位學生的紀錄') : '失敗：' + r.error, !r.ok); }
+  catch (e) { msg('失敗：請先設定雲端網址與教師密碼', true); }
+};
+refreshAll();
+</script>
+</body>
+</html>

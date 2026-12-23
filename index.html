@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>寶島公民探險記</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Huninn&family=Noto+Sans+TC:wght@400;700;900&display=swap" rel="stylesheet">
+<script src="config.js"></script>
+<script src="questions.js"></script>
+<!-- 3D 引擎放在 lib 資料夾，不需要連到外部網站，雙擊或放上網站都能開 -->
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script src="lib/RoundedBoxGeometry.js"></script>
+<script>
+/* 如果有檔案沒載入，顯示原因，不要一直卡在讀取畫面 */
+setTimeout(function () {
+  var box = document.querySelector('#loading .box');
+  if (!box || window.__game) return;
+  var miss = [];
+  if (!window.THREE) miss.push('lib/three.min.js');
+  if (!(window.THREE && window.THREE.OrbitControls)) miss.push('lib/OrbitControls.js');
+  if (!(window.THREE && window.THREE.RoundedBoxGeometry)) miss.push('lib/RoundedBoxGeometry.js');
+  if (!window.LEVELS) miss.push('questions.js');
+  if (!window.GAME_CONFIG) miss.push('config.js');
+  box.innerHTML = '<div class="isl">😵</div><p>遊戲沒有順利開啟</p><p style="font-size:16px;max-width:520px;line-height:1.6;margin:10px auto">' +
+    (miss.length ? '找不到或讀不到這些檔案：<b>' + miss.join('、') + '</b><br>請確認它們和 index.html 放在同一個資料夾（lib 資料夾也要一起複製）。'
+                 : '瀏覽器可能不支援 3D（WebGL）。請改用最新版的 Chrome、Edge 或 Safari 開啟。') + '</p>';
+}, 12000);
+</script>
+<style>
+:root{
+  --ink:#23324a; --card:#fffdf6; --sand:#fff1cf; --sea:#1f6fb2; --u3:#A75A28; --u4:#4267D4; --gold:#f5b700;
+  --ok:#17784a; --bad:#c42e34; --muted:#5f6b82; --appH:100vh;
+  --f-head:"Huninn","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:var(--appH);overflow:hidden;background:#9fd6f2;color:var(--ink);font-family:var(--f-body);-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button{font-family:inherit;color:inherit;cursor:pointer}
+input,select{font-family:inherit}
+#scene{position:fixed;inset:0;width:100vw;height:var(--appH);display:block;touch-action:none}
+.hidden{display:none!important}
+.head{font-family:var(--f-head)}
+
+/* ---------- 共用元件 ---------- */
+.btn{font:700 17px var(--f-body);padding:11px 22px;border-radius:999px;border:3px solid var(--ink);background:var(--gold);box-shadow:0 4px 0 var(--ink);transition:transform .06s,box-shadow .06s;white-space:nowrap}
+.btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.btn:disabled{background:#d7dbe2;color:#8a93a3;border-color:#9aa3b2;box-shadow:0 4px 0 #9aa3b2;cursor:not-allowed}
+.btn.white{background:#fff}.btn.green{background:#5fd38d}.btn.blue{background:#8fb3ff}.btn.red{background:#ff8f8f}.btn.big{font-size:21px;padding:14px 30px}
+.btn.sm{font-size:14px;padding:7px 14px;box-shadow:0 3px 0 var(--ink)}
+.icon-btn{width:48px;height:48px;border-radius:16px;border:3px solid var(--ink);background:#fff;box-shadow:0 4px 0 var(--ink);font-size:22px;display:grid;place-items:center;padding:0}
+.icon-btn:active{transform:translateY(3px);box-shadow:0 1px 0 var(--ink)}
+.panel{background:var(--card);border:3px solid var(--ink);border-radius:22px;box-shadow:0 6px 0 rgba(35,50,74,.35)}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:3px solid var(--ink);border-radius:999px;padding:5px 12px;font-weight:700;box-shadow:0 3px 0 var(--ink)}
+.tag{display:inline-block;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px;color:#fff}
+
+/* ---------- 讀取畫面 ---------- */
+#loading{position:fixed;inset:0;z-index:90;display:grid;place-items:center;background:linear-gradient(#7cc8f0,#bfe8f7);transition:opacity .5s}
+#loading .box{text-align:center}
+#loading .isl{font-size:72px;animation:bob 1.4s ease-in-out infinite}
+#loading p{font:700 20px var(--f-head);margin:10px 0 0}
+@keyframes bob{50%{transform:translateY(-10px)}}
+
+/* ---------- HUD ---------- */
+#hud{position:fixed;left:0;right:0;top:0;z-index:10;display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:max(10px,env(safe-area-inset-top)) 12px 0;pointer-events:none}
+#hud>*{pointer-events:auto}
+.brand{display:flex;flex-direction:column;gap:6px}
+.brand .title{font:400 22px var(--f-head);background:#fff;border:3px solid var(--ink);border-radius:16px;padding:4px 14px;box-shadow:0 4px 0 var(--ink);white-space:nowrap}
+.brand .title small{font:700 12px var(--f-body);color:var(--muted);margin-left:6px}
+#playerChip{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#playerChip .who{background:#fff;border:3px solid var(--ink);border-radius:999px;padding:4px 12px 4px 4px;display:flex;align-items:center;gap:8px;font-weight:700;box-shadow:0 3px 0 var(--ink)}
+#playerChip .who img{width:34px;height:34px;border-radius:50%;background:#e7f3ff;border:2px solid var(--ink)}
+.stat{background:#fff;border:3px solid var(--ink);border-radius:999px;padding:4px 12px;font-weight:900;box-shadow:0 3px 0 var(--ink);font-size:15px}
+#sync{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:#eef6ff;border:2px solid var(--ink)}
+.hud-right{display:flex;gap:8px;align-items:center}
+#nextBtn{background:#ffe066}
+#unitTabs{position:fixed;z-index:10;right:12px;top:calc(max(10px,env(safe-area-inset-top)) + 62px);display:flex;flex-direction:column;gap:8px}
+#unitTabs button{font:700 15px var(--f-body);padding:8px 14px;border-radius:14px;border:3px solid var(--ink);background:#fff;box-shadow:0 3px 0 var(--ink);text-align:left}
+#unitTabs button.on{background:var(--ink);color:#fff}
+#unitTabs .u3.on{background:var(--u3)}#unitTabs .u4.on{background:var(--u4)}
+#tip{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:max(14px,env(safe-area-inset-bottom));background:rgba(255,255,255,.92);border:3px solid var(--ink);border-radius:999px;padding:8px 18px;font-weight:700;box-shadow:0 4px 0 var(--ink);white-space:nowrap;font-size:15px}
+#tip b{color:#1f6fb2}
+
+/* ---------- 關卡資訊卡 ---------- */
+#sheet{position:fixed;z-index:20;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translate(-50%,130%);width:min(560px,calc(100vw - 24px));padding:18px 20px 18px;transition:transform .35s cubic-bezier(.2,1.3,.4,1)}
+#sheet.show{transform:translate(-50%,0)}
+#sheet .close{position:absolute;right:12px;top:12px;width:38px;height:38px;border-radius:12px;border:3px solid var(--ink);background:#fff;font-size:18px;font-weight:900}
+#sheet .lesson{font-size:13px;color:var(--muted);font-weight:700;margin:6px 0 2px}
+#sheet h2{font:400 26px var(--f-head);margin:0 0 8px;padding-right:44px}
+#sheet .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:#3a4a66;margin-bottom:12px}
+#sheet .meta span{background:#eef3fb;border-radius:10px;padding:4px 10px}
+#sheet .row{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#sheet .best{font-weight:700}
+#sheet .lockmsg{color:var(--bad);font-weight:700}
+
+/* ---------- 全螢幕畫面 ---------- */
+.screen{position:fixed;inset:0;z-index:40;overflow:auto;-webkit-overflow-scrolling:touch}
+#login{background:radial-gradient(circle at 50% 0%,#fff6d8 0,#bfe8f7 45%,#79c4ec 100%);display:flex;align-items:flex-start;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 16px 30px}
+#login .wrap{width:min(680px,100%);text-align:center}
+#login .logo{font:400 clamp(34px,7vw,54px) var(--f-head);margin:6px 0 0;color:var(--ink);text-shadow:0 4px 0 #fff}
+#login .sub{font-weight:700;color:#2b5b85;margin:6px 0 18px}
+#login .panel{padding:22px;text-align:left}
+#login label{display:block;font-weight:900;margin:0 0 6px}
+#login .grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+#login .full{grid-column:1/-1}
+.inp{width:100%;font-size:22px;font-weight:700;padding:10px 14px;border:3px solid var(--ink);border-radius:14px;background:#fff;color:var(--ink);-webkit-user-select:text;user-select:text}
+.inp:focus{outline:none;box-shadow:0 0 0 4px #ffd54a}
+.clsbtns{display:flex;flex-wrap:wrap;gap:8px}
+.clsbtns button{font:700 19px var(--f-body);padding:8px 14px;border-radius:12px;border:3px solid var(--ink);background:#fff;box-shadow:0 3px 0 var(--ink)}
+.clsbtns button.on{background:var(--gold)}
+#login .grid{grid-template-columns:150px 1fr}
+#iSeat{text-align:center;font-size:26px}
+.err{color:var(--bad);font-weight:700;min-height:1.4em;margin-top:8px}
+.avgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.av{border:3px solid var(--ink);border-radius:18px;background:#fff;padding:8px;text-align:center;font-weight:900;box-shadow:0 4px 0 var(--ink)}
+@media (min-width:701px){.avgrid{grid-template-columns:repeat(6,1fr)}}
+.av img{width:100%;aspect-ratio:1;display:block;border-radius:12px;background:linear-gradient(#e9f6ff,#cfe9fb)}
+.av.on{background:var(--gold);transform:translateY(-3px)}
+.guide{display:flex;gap:10px;align-items:flex-start;margin:0 0 14px}
+.guide .bird{font-size:40px;line-height:1}
+.guide .say{background:#e8f1ff;border:3px solid var(--ink);border-radius:16px;padding:10px 14px;font-weight:700;position:relative}
+.foot{margin-top:18px;font-size:13px;color:#2b5b85;font-weight:700}
+.foot a{color:#2b5b85}
+
+/* ---------- 作答畫面 ---------- */
+#quiz{background:linear-gradient(#bfe8f7,#e9f7ff 40%,#fff8e6);padding:max(12px,env(safe-area-inset-top)) 14px 40px}
+#quiz .top{max-width:860px;margin:0 auto 12px;display:flex;align-items:center;gap:10px}
+#quiz .top .ttl{flex:1;min-width:0}
+#quiz .top .ttl b{display:block;font:400 21px var(--f-head);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#quiz .pips{display:flex;gap:5px;margin-top:4px}
+#quiz .pips i{width:22px;height:10px;border-radius:6px;background:#d6e2f0;border:2px solid var(--ink)}
+#quiz .pips i.now{background:var(--gold)}#quiz .pips i.ok{background:var(--ok)}#quiz .pips i.no{background:var(--bad)}
+#qbox{max-width:860px;margin:0 auto;padding:18px 18px 20px}
+.qhead{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.qtype{background:var(--ink);color:#fff;font-size:13px;font-weight:700;padding:3px 10px;border-radius:999px}
+.qno{font:400 18px var(--f-head)}
+.qtext{font-size:21px;font-weight:700;line-height:1.55;margin:4px 0 14px}
+.card{border:3px dashed #2b5b85;background:#f2f8ff;border-radius:16px;padding:12px 14px;margin:0 0 14px}
+.card h4{margin:0 0 8px;font:400 18px var(--f-head);color:#1f4f7a}
+.card p{margin:6px 0;font-size:17px;line-height:1.65}
+.card table{width:100%;border-collapse:collapse;font-size:16px;background:#fff}
+.card td,.card th{border:2px solid #9bb8d6;padding:6px 8px;text-align:left;vertical-align:top}
+.card th{background:#dcecff}
+.card .src{font-size:13px;color:var(--muted);margin-top:6px}
+.chat{display:flex;flex-direction:column;gap:8px}
+.bubble{max-width:85%;border:2px solid #9bb8d6;border-radius:14px;padding:8px 12px;background:#fff;font-size:16px;line-height:1.5}
+.bubble small{display:block;font-weight:700;color:#3a6ea5;font-size:13px}
+.bubble.r{align-self:flex-end;background:#fff7d6}
+.readbtn{text-align:center;margin-top:10px}
+.opts{display:grid;gap:10px}
+.opt{display:flex;gap:10px;align-items:flex-start;text-align:left;font-size:18px;font-weight:700;line-height:1.45;padding:12px 14px;border:3px solid var(--ink);border-radius:16px;background:#fff;box-shadow:0 4px 0 var(--ink)}
+.opt .k{flex:none;width:32px;height:32px;border-radius:10px;background:#eef3fb;border:2px solid var(--ink);display:grid;place-items:center;font-weight:900}
+.opt.sel{background:#fff1b8}.opt.sel .k{background:var(--gold)}
+.opt.right{background:#d5f7e3;border-color:var(--ok)}.opt.right .k{background:var(--ok);color:#fff}
+.opt.wrong{background:#ffe1e1;border-color:var(--bad)}.opt.wrong .k{background:var(--bad);color:#fff}
+.opt.missed{outline:4px dashed var(--ok);outline-offset:2px}
+.opt.out{opacity:.35;text-decoration:line-through;pointer-events:none}
+.tfrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tfrow .opt{justify-content:center;font-size:24px;padding:18px}
+.slots{display:grid;gap:8px;margin-bottom:12px}
+.slot{display:flex;gap:10px;align-items:center;min-height:52px;padding:8px 12px;border:3px dashed #8aa3c2;border-radius:14px;background:#f6f9fd;font-size:17px;font-weight:700}
+.slot .n{flex:none;width:30px;height:30px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:900}
+.slot.fill{border-style:solid;border-color:var(--ink);background:#fff}
+.slot.lock{background:#e6f0ff}
+.slot.right{background:#d5f7e3;border-color:var(--ok)}.slot.wrong{background:#ffe1e1;border-color:var(--bad)}
+.pool{display:flex;flex-wrap:wrap;gap:8px}
+.chipq{font-size:17px;font-weight:700;padding:9px 14px;border:3px solid var(--ink);border-radius:14px;background:#fff;box-shadow:0 3px 0 var(--ink);text-align:left;line-height:1.4}
+.chipq.sel{background:#fff1b8;transform:translateY(-2px)}
+.chipq.right{background:#d5f7e3;border-color:var(--ok)}.chipq.wrong{background:#ffe1e1;border-color:var(--bad)}
+.chipq.lock{background:#e6f0ff}
+.chipq .fix{display:block;font-size:13px;color:var(--ok)}
+.match{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.match .col{display:grid;gap:10px;align-content:start}
+.mitem{position:relative;font-size:16px;font-weight:700;line-height:1.4;padding:10px 12px 10px 40px;border:3px solid var(--ink);border-radius:14px;background:#fff;box-shadow:0 3px 0 var(--ink);text-align:left;min-height:52px}
+.mitem .b{position:absolute;left:8px;top:50%;transform:translateY(-50%);width:24px;height:24px;border-radius:50%;border:2px solid var(--ink);background:#fff;font-size:13px;display:grid;place-items:center;font-weight:900}
+.mitem.sel{background:#fff1b8}
+.mitem.right{background:#d5f7e3;border-color:var(--ok)}.mitem.wrong{background:#ffe1e1;border-color:var(--bad)}
+.buckets{display:grid;gap:10px;margin-top:12px}
+.bucket{border:3px solid var(--ink);border-radius:16px;background:#f6f9fd;padding:8px;min-height:110px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.bucket .bh{font:400 18px var(--f-head);text-align:center;padding:4px;border-radius:10px;color:#fff}
+.bucket.hot{box-shadow:0 0 0 4px #ffd54a}
+.qfoot{display:flex;gap:10px;justify-content:space-between;align-items:center;margin-top:16px;flex-wrap:wrap}
+.hintbox{background:#fff7d6;border:3px solid #e0b100;border-radius:14px;padding:10px 14px;font-weight:700;margin-top:12px;line-height:1.5}
+.fb{margin-top:14px;border-radius:16px;padding:14px 16px;border:3px solid var(--ink);font-size:17px;line-height:1.6}
+.fb.ok{background:#e3fbec}.fb.no{background:#ffeaea}
+.fb b.big{font:400 22px var(--f-head);display:block}
+.result{text-align:center;padding:10px 6px}
+.result h2{font:400 30px var(--f-head);margin:6px 0}
+.stars{font-size:28px;letter-spacing:2px}
+.stampBig{width:190px;height:190px;margin:12px auto;border-radius:50%;display:grid;place-items:center;font-size:76px;border:8px double #c0392b;color:#c0392b;background:#fff8f0;transform:rotate(-8deg);animation:stampIn .6s cubic-bezier(.2,1.6,.4,1) both;position:relative}
+.stampBig.gold{border-color:#c99700;background:radial-gradient(#fff6c2,#ffd54a);box-shadow:0 0 30px #ffd54a}
+.stampBig small{position:absolute;bottom:22px;font:700 14px var(--f-body)}
+@keyframes stampIn{0%{transform:scale(2.4) rotate(-20deg);opacity:0}100%{transform:scale(1) rotate(-8deg);opacity:1}}
+.newitem{display:inline-block;margin-top:10px;background:#efe6ff;border:3px solid var(--ink);border-radius:14px;padding:8px 14px;font-weight:900}
+
+/* ---------- 選單與視窗 ---------- */
+#menu{position:fixed;z-index:30;top:0;right:0;height:var(--appH);width:min(330px,88vw);padding:max(16px,env(safe-area-inset-top)) 16px 20px;background:var(--card);border-left:3px solid var(--ink);transform:translateX(105%);transition:transform .3s;overflow:auto;display:flex;flex-direction:column;gap:10px}
+#menu.show{transform:none}
+#menu h3{font:400 24px var(--f-head);margin:4px 0 6px}
+#menu button.mi{display:flex;gap:10px;align-items:center;font:700 18px var(--f-body);padding:12px 14px;border:3px solid var(--ink);border-radius:14px;background:#fff;box-shadow:0 3px 0 var(--ink);text-align:left}
+#menu .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#shade{position:fixed;inset:0;z-index:29;background:rgba(20,30,50,.35)}
+#modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:rgba(20,30,50,.45)}
+#modal .panel{width:min(720px,100%);max-height:calc(var(--appH) - 32px);overflow:auto;padding:20px;position:relative}
+#modal h3{font:400 26px var(--f-head);margin:0 0 10px;padding-right:44px}
+#modal .x{position:absolute;right:14px;top:14px;width:40px;height:40px;border-radius:12px;border:3px solid var(--ink);background:#fff;font-size:18px;font-weight:900}
+#modal p,#modal li{font-size:17px;line-height:1.7}
+.album{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:12px}
+.stamp{border:3px solid #c9d3e0;border-radius:16px;padding:10px 6px;text-align:center;background:#f4f6f9;position:relative}
+.stamp .ic{font-size:38px;filter:grayscale(1);opacity:.35}
+.stamp .nm{font-size:13px;font-weight:700;line-height:1.35;margin-top:4px;color:#8a93a3}
+.stamp .sc{font-size:12px;color:var(--muted);font-weight:700}
+.stamp.p{border-color:#c0392b;background:#fff5ee}.stamp.p .ic{filter:none;opacity:1}.stamp.p .nm{color:var(--ink)}
+.stamp.g{border-color:#c99700;background:radial-gradient(#fffbe0,#ffe58a)}
+.stamp.g::after{content:"🌟";position:absolute;right:6px;top:4px}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.item{border:3px solid var(--ink);border-radius:16px;padding:12px;text-align:center;background:#fff}
+.item .ic{font-size:40px}
+.item.locked{background:#eef0f4;border-color:#b8c0cc;color:#8a93a3}.item.locked .ic{filter:grayscale(1);opacity:.4}
+.item.on{background:#fff1b8}
+.board{width:100%;border-collapse:collapse;font-size:17px}
+.board td,.board th{padding:8px;border-bottom:2px solid #e3e8f0;text-align:left}
+.board tr.me{background:#fff1b8;font-weight:900}
+.codebox{font:700 15px ui-monospace,Consolas,monospace;word-break:break-all;background:#f2f6fb;border:3px dashed var(--ink);border-radius:12px;padding:12px;-webkit-user-select:all;user-select:all}
+#certImg{width:100%;border-radius:12px;border:3px solid var(--ink)}
+#toast{position:fixed;z-index:80;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 64px);transform:translate(-50%,30px);opacity:0;transition:.3s;background:var(--ink);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;pointer-events:none;max-width:90vw;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+@media (max-width:700px){
+  .brand .title small{display:none}
+  #unitTabs{top:auto;bottom:70px;right:10px}
+  #tip{font-size:13px}
+  .qtext{font-size:19px}
+  .match{grid-template-columns:1fr}
+  #login .grid{grid-template-columns:110px 1fr}
+  .avgrid{grid-template-columns:repeat(3,1fr)}
+}
+@media (max-width:520px){ .hud-right .stat{display:none} }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+
+<div id="loading"><div class="box"><div class="isl">🏝️</div><p>正在打造寶島……</p></div></div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div class="brand">
+    <div class="title">寶島公民探險記<small>翰林六上社會 第三、四單元</small></div>
+    <div id="playerChip"></div>
+  </div>
+  <div class="hud-right">
+    <span id="sync" class="hidden"></span>
+    <button class="icon-btn" id="musicBtn" title="背景音樂">🎵</button>
+    <button class="icon-btn" id="menuBtn" title="選單">☰</button>
+    <button class="btn sm" id="nextBtn">👋 換下一位</button>
+  </div>
+</div>
+<div id="unitTabs" class="hidden">
+  <button data-u="all" class="on">🏝️ 全島</button>
+  <button data-u="3" class="u3">🔬 第三單元</button>
+  <button data-u="4" class="u4">⚖️ 第四單元</button>
+</div>
+<div id="tip" class="hidden">👆 點地圖上的<b>關卡旗幟</b>開始挑戰・拖曳轉動・兩指縮放</div>
+
+<div id="sheet" class="panel"></div>
+
+<!-- 登入 -->
+<div id="login" class="screen hidden">
+  <div class="wrap">
+    <div class="logo">🏝️ 寶島公民探險記</div>
+    <div class="sub">翰林版 六上社會・第三單元〈迎向科技發展新挑戰〉・第四單元〈生活中的規範與運作〉</div>
+    <div class="panel" id="loginPanel"></div>
+    <div class="foot">平板共用小提醒：玩完請按右上角「👋 換下一位」，進度會自動儲存。　<a href="teacher.html">教師後台</a></div>
+  </div>
+</div>
+
+<!-- 作答 -->
+<div id="quiz" class="screen hidden">
+  <div class="top">
+    <button class="icon-btn" id="quitBtn" title="離開">✕</button>
+    <div class="ttl"><b id="qTitle"></b><div class="pips" id="qPips"></div></div>
+    <span class="stat" id="qStars">⭐ 0</span>
+  </div>
+  <div id="qbox" class="panel"></div>
+</div>
+
+<div id="shade" class="hidden"></div>
+<div id="menu">
+  <h3>🧭 探險選單</h3>
+  <button class="mi" data-m="help">📖 遊戲說明</button>
+  <button class="mi" data-m="album">📮 郵票收藏冊</button>
+  <button class="mi" data-m="items">🎒 裝備櫃</button>
+  <button class="mi" data-m="board">🏆 班級排行榜</button>
+  <button class="mi" data-m="cert">📜 通關證書</button>
+  <button class="mi" data-m="code">🔑 成績回報碼</button>
+  <div class="row2">
+    <button class="mi" data-m="sfx">🔔 音效：開</button>
+    <button class="mi" data-m="quality">✨ 畫質：高</button>
+  </div>
+  <button class="mi" data-m="teacher">👩‍🏫 教師後台</button>
+  <button class="mi" data-m="credit">©️ 版權說明</button>
+</div>
+<div id="modal" class="hidden"><div class="panel"><button class="x" id="modalX">✕</button><div id="modalBody"></div></div></div>
+<div id="toast"></div>
+
+<script type="module">
+const THREE = window.THREE;
+const { OrbitControls } = THREE;
+
+/* =================== 基本資料 =================== */
+const CFG = Object.assign({ API_URL: '', CLASSES: [], IDLE_MINUTES: 8, MUSIC_DEFAULT: false }, window.GAME_CONFIG || {});
+const LEVELS = window.LEVELS, FINAL = window.FINAL_LEVEL;
+LEVELS.forEach((l, i) => l.num = i + 1);
+const ALL = [...LEVELS, FINAL];
+const LV = Object.fromEntries(ALL.map(l => [l.id, l]));
+const UNITC = { 3: '#A75A28', 4: '#4267D4', 0: '#f5b700' };
+const TYPE_NAME = { choice: '單選題', multi: '多選題', tf: '是非題', order: '排序題', match: '配對題', classify: '分類題' };
+const MAX_STARS = ALL.reduce((s, l) => s + l.qs.length * 3, 0);
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const need = l => Math.ceil(l.qs.length * 2 / 3);
+
+const AVATARS = [
+  { name: '山嵐', shirt: '#3fae6a', hat: '#2e7d4f', pants: '#34445e', skin: '#f2c7a0' },
+  { name: '海風', shirt: '#3b8fe0', hat: '#1f5fa8', pants: '#3a3f55', skin: '#f5cfaa' },
+  { name: '夕陽', shirt: '#ff8a3d', hat: '#c9541b', pants: '#3b4a63', skin: '#e9b98f' },
+  { name: '櫻花', shirt: '#ff7fa8', hat: '#d94f7f', pants: '#4a3f63', skin: '#f6d2b4' },
+  { name: '星光', shirt: '#8a6cf0', hat: '#5a3fc0', pants: '#2f3b52', skin: '#f2c7a0' },
+  { name: '稻穗', shirt: '#f2c230', hat: '#a87a12', pants: '#4a5a3a', skin: '#e2ae84' }
+];
+const ITEMS = [
+  { id: 'scarf', name: '紅色圍巾', icon: '🧣', need: 3 },
+  { id: 'flag', name: '寶島小旗', icon: '🚩', need: 6 },
+  { id: 'scope', name: '探險望遠鏡', icon: '🔭', need: 9 },
+  { id: 'cape', name: '英雄披風', icon: '🦸', need: 12 },
+  { id: 'crown', name: '金色王冠', icon: '👑', need: 15 },
+  { id: 'wings', name: '藍鵲之翼', icon: '🪽', need: 18 },
+  { id: 'halo', name: '星光光環', icon: '✨', need: 21 },
+  { id: 'medal', name: '玉山勳章', icon: '🏅', need: 'final' }
+];
+
+/* =================== 儲存 =================== */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+const K_PLAYERS = 'bdf_players_v1', K_QUEUE = 'bdf_queue_v1', K_SET = 'bdf_settings_v1';
+const SET = Object.assign({ music: CFG.MUSIC_DEFAULT, sfx: true, hq: !(/iPad|Android/.test(navigator.userAgent) && devicePixelRatio > 2.5) }, LS.get(K_SET, {}));
+const saveSet = () => LS.set(K_SET, SET);
+
+const emptyProgress = () => ({ lv: {}, eq: [], fin: false, ts: 0 });
+function mergeProgress(a, b) {
+  a = a || emptyProgress(); b = b || emptyProgress();
+  const r = { lv: {}, fin: !!(a.fin || b.fin), ts: Math.max(a.ts || 0, b.ts || 0) };
+  r.eq = ((b.ts || 0) > (a.ts || 0) ? b.eq : a.eq) || [];
+  new Set([...Object.keys(a.lv || {}), ...Object.keys(b.lv || {})]).forEach(id => {
+    const x = (a.lv || {})[id] || {}, y = (b.lv || {})[id] || {};
+    r.lv[id] = { b: Math.max(x.b || 0, y.b || 0), s: Math.max(x.s || 0, y.s || 0), p: !!(x.p || y.p), g: !!(x.g || y.g), n: Math.max(x.n || 0, y.n || 0) };
+  });
+  return r;
+}
+function stats(pr) {
+  let stamps = 0, gold = 0, stars = 0;
+  LEVELS.forEach(l => { const r = pr.lv[l.id]; if (r) { if (r.p) stamps++; if (r.g) gold++; stars += r.s || 0; } });
+  const f = pr.lv.FINAL; if (f) stars += f.s || 0;
+  return { stamps, gold, stars, final: !!(f && f.p) };
+}
+
+/* =================== 雲端 =================== */
+const API = {
+  on: () => /^https:\/\//.test(CFG.API_URL || ''),
+  async call(opts, ms = 12000) {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), ms);
+    try { const r = await fetch(opts.url, { method: opts.method, body: opts.body, signal: ctl.signal, redirect: 'follow' }); return await r.json(); }
+    finally { clearTimeout(t); }
+  },
+  get(params, ms) { return this.call({ url: CFG.API_URL + '?' + new URLSearchParams(params), method: 'GET' }, ms); },
+  post(body, ms) { return this.call({ url: CFG.API_URL, method: 'POST', body: JSON.stringify(body) }, ms); }
+};
+let SERVER_CFG = { openLevels: null };
+function applyConfig(c) { if (c && 'openLevels' in c) { SERVER_CFG.openLevels = Array.isArray(c.openLevels) ? c.openLevels : null; refreshMarkers(); } }
+function setSync(s) {
+  const el = $('#sync'); if (!API.on()) { el.classList.add('hidden'); return; }
+  el.classList.remove('hidden');
+  el.textContent = s === 'ok' ? '☁️ 已同步' : s === 'busy' ? '⏳ 同步中' : '📴 離線，稍後自動上傳';
+}
+let flushing = false;
+async function flushQueue() {
+  if (!API.on() || flushing) return;
+  let q = LS.get(K_QUEUE, []);
+  if (!q.length) { setSync('ok'); return; }
+  flushing = true; setSync('busy');
+  try {
+    while (q.length) {
+      const res = await API.post(q[0]);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'fail');
+      q.shift(); LS.set(K_QUEUE, q);
+    }
+    setSync('ok');
+  } catch (e) { setSync('off'); }
+  flushing = false;
+}
+setInterval(flushQueue, 20000);
+window.addEventListener('online', flushQueue);
+
+/* =================== 玩家 =================== */
+let P = null; // { key, cls, seat, name, avatar, progress }
+function isOpen(id) {
+  if (id === 'FINAL') return P && stats(P.progress).stamps >= LEVELS.length;
+  const o = SERVER_CFG.openLevels; return !o || o.includes(id);
+}
+function persist(log) {
+  if (!P) return;
+  P.progress.ts = Date.now();
+  const all = LS.get(K_PLAYERS, {});
+  all[P.key] = { cls: P.cls, seat: P.seat, name: P.name, avatar: P.avatar, progress: P.progress, ts: Date.now() };
+  LS.set(K_PLAYERS, all);
+  if (API.on()) {
+    const q = LS.get(K_QUEUE, []);
+    q.push({ action: 'save', cls: P.cls, seat: P.seat, name: P.name, avatar: P.avatar, progress: P.progress, log: log || null });
+    LS.set(K_QUEUE, q); flushQueue();
+  }
+}
+
+/* =================== 音效與音樂 =================== */
+const AU = {
+  ctx: null, master: null, musicGain: null, timer: null, step: 0, next: 0,
+  init() {
+    if (!this.ctx) {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      this.ctx = new C(); this.master = this.ctx.createGain(); this.master.gain.value = 0.9; this.master.connect(this.ctx.destination);
+      this.musicGain = this.ctx.createGain(); this.musicGain.gain.value = 0.13; this.musicGain.connect(this.master);
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(f, dur, type = 'sine', vol = 0.15, when = 0, dest) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + when, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || this.master); o.start(t); o.stop(t + dur + 0.05);
+    return o;
+  },
+  play(n) {
+    if (!SET.sfx) return; this.init(); if (!this.ctx) return;
+    if (n === 'click') this.tone(700, 0.07, 'triangle', 0.08);
+    if (n === 'ok') [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.16, i * 0.07));
+    if (n === 'bad') { this.tone(220, 0.25, 'square', 0.06); this.tone(165, 0.35, 'square', 0.06, 0.12); }
+    if (n === 'hop') { const o = this.tone(380, 0.25, 'sine', 0.12); if (o) o.frequency.exponentialRampToValueAtTime(900, this.ctx.currentTime + 0.2); }
+    if (n === 'stamp') { this.tone(90, 0.3, 'sine', 0.35); [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.5, 'sine', 0.12, 0.15 + i * 0.09)); }
+    if (n === 'hint') this.tone(990, 0.18, 'sine', 0.1);
+  },
+  startMusic() {
+    this.init(); if (!this.ctx || this.timer) return;
+    const chords = [[60, 64, 67], [55, 59, 62], [57, 60, 64], [53, 57, 60]], pent = [72, 74, 76, 79, 81, 84];
+    const mtof = m => 440 * Math.pow(2, (m - 69) / 12), spb = 60 / 96 / 2;
+    this.next = this.ctx.currentTime + 0.1; this.step = 0; let mel = 2;
+    this.timer = setInterval(() => {
+      while (this.next < this.ctx.currentTime + 0.4) {
+        const s = this.step, ch = chords[Math.floor(s / 16) % 4], when = this.next - this.ctx.currentTime;
+        if (s % 16 === 0) ch.forEach(m => this.tone(mtof(m), spb * 15, 'sine', 0.05, when, this.musicGain));
+        if (s % 4 === 0) this.tone(mtof(ch[0] - 12), spb * 3, 'triangle', 0.12, when, this.musicGain);
+        if (Math.random() < 0.55) { mel = Math.max(0, Math.min(pent.length - 1, mel + Math.floor(Math.random() * 3) - 1)); this.tone(mtof(pent[mel]), spb * 1.8, 'triangle', 0.07, when, this.musicGain); }
+        this.next += spb; this.step++;
+      }
+    }, 100);
+  },
+  stopMusic() { clearInterval(this.timer); this.timer = null; }
+};
+function syncMusic() { $('#musicBtn').style.opacity = SET.music ? 1 : 0.45; if (SET.music) AU.startMusic(); else AU.stopMusic(); }
+
+/* =================== 小工具 =================== */
+let toastT = 0;
+function toast(msg, ms = 2200) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms); }
+function setAppH() { const h = (window.visualViewport ? window.visualViewport.height : window.innerHeight); document.documentElement.style.setProperty('--appH', h + 'px'); }
+setAppH(); window.addEventListener('resize', setAppH); if (window.visualViewport) window.visualViewport.addEventListener('resize', setAppH);
+function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); }
+function closeModal() { $('#modal').classList.add('hidden'); $('#modalBody').innerHTML = ''; }
+$('#modalX').onclick = () => { AU.play('click'); closeModal(); };
+$('#modal').addEventListener('pointerdown', e => { if (e.target.id === 'modal') closeModal(); });
+
+/* =================== 3D 場景 =================== */
+const canvas = $('#scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+function applyQuality() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, SET.hq ? 1.75 : 1));
+  renderer.shadowMap.enabled = SET.hq; sun.castShadow = SET.hq;
+  scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+  resize();
+}
+/* ---- 地圖配色主題（config.js 的 MAP_THEME，或網址加 ?theme=vivid 預覽） ---- */
+const THEMES = {
+  pastel: { // 粉彩童話
+    sky: ['#6fbdf0', '#b8e1f7', '#eef8fb'], fog: 0xcfe9f6, hemi: [0xffffff, 0x9cbf8c, 1.1], sun: [0xfff3df, 1.6],
+    deep: '#2f8fd0', shallow: '#6fd6cf', grain: 0.025,
+    land: [[0, '#fbe3a8'], [0.7, '#fbe3a8'], [1.3, '#bfe999'], [4, '#9cd987'], [11, '#72c27c'], [19, '#7fb886'], [26, '#b3b39e'], [30, '#e4ded2'], [33, '#ffffff']],
+    ocean: 0x3cb2e8, far: 0x3398d6, trees: [['#5fbd70', 30], ['#86cf6c', 26], ['#4bab7a', 20], ['#a6d664', 14], ['#f5aac2', 6], ['#f4d062', 4]], trunk: '#a77a52' },
+  vivid: { // 繽紛卡通
+    sky: ['#3d9ff0', '#8fd2ff', '#eaf9ff'], fog: 0xd6efff, hemi: [0xf2fbff, 0x6f9a4a, 1.05], sun: [0xfff0d0, 1.9],
+    deep: '#1f6fd1', shallow: '#3fd6e2', grain: 0.04,
+    land: [[0, '#ffe08a'], [0.7, '#ffe08a'], [1.3, '#93e255'], [4, '#6fd24d'], [11, '#36b35a'], [18, '#5f9b4f'], [24, '#b39a7f'], [29, '#d8c8b3'], [32, '#ffffff']],
+    ocean: 0x2196ea, far: 0x1670c4, trees: [['#2faa4f', 35], ['#4fc75b', 28], ['#1f904b', 22], ['#8fd84a', 15]], trunk: '#8a5a34' },
+  natural: { // 自然寫實（原本的配色）
+    sky: ['#4fa6e6', '#9fd3f1', '#e6f6fb'], fog: 0xcfeaf7, hemi: [0xe3f4ff, 0x5d7a4c, 1.0], sun: [0xfff0d2, 1.8],
+    deep: '#2a78b8', shallow: '#58c3c6', grain: 0.04,
+    land: [[0, '#efe0a8'], [0.7, '#efe0a8'], [1.2, '#9fd96e'], [3, '#7cc65f'], [6, '#5fb05a'], [12, '#3f8f4c'], [22, '#7a8a66'], [27, '#a3a091'], [31, '#f4f6f8']],
+    ocean: 0x2e93d6, far: 0x1d6aa8, trees: [['#2f7d43', 50], ['#3a8a48', 30], ['#276b3a', 20]], trunk: '#7a5534' }
+};
+const TH = THEMES[new URLSearchParams(location.search).get('theme')] || THEMES[CFG.MAP_THEME] || THEMES.vivid;
+const scene = new THREE.Scene();
+{ const c = document.createElement('canvas'); c.width = 4; c.height = 256; const x = c.getContext('2d'); const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, TH.sky[0]); g.addColorStop(0.55, TH.sky[1]); g.addColorStop(1, TH.sky[2]); x.fillStyle = g; x.fillRect(0, 0, 4, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t; }
+scene.fog = new THREE.Fog(TH.fog, 420, 1000);
+const camera = new THREE.PerspectiveCamera(42, 1, 1, 2500);
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true; controls.dampingFactor = 0.08; controls.minDistance = 55; controls.maxDistance = 470;
+controls.maxPolarAngle = 1.22; controls.minPolarAngle = 0.25; controls.screenSpacePanning = false; controls.rotateSpeed = 0.6; controls.zoomSpeed = 0.9;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+scene.add(new THREE.HemisphereLight(TH.hemi[0], TH.hemi[1], TH.hemi[2]));
+const sun = new THREE.DirectionalLight(TH.sun[0], TH.sun[1]);
+sun.position.set(-160, 260, 140); sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -230, right: 230, top: 230, bottom: -230, near: 10, far: 700 });
+sun.shadow.bias = -0.0008; scene.add(sun);
+
+/* ---- 地形：臺灣輪廓＋中央山脈 ---- */
+const KM = 100, COSL = Math.cos(23.6 * Math.PI / 180);
+const geo = (lon, lat) => ({ x: (lon - 120.9) * KM * COSL, z: -(lat - 23.6) * KM });
+const TW = [[121.51,25.30],[121.60,25.28],[121.75,25.17],[121.88,25.10],[122.00,25.01],[121.93,24.92],[121.85,24.83],[121.83,24.70],[121.86,24.58],[121.82,24.45],[121.70,24.25],[121.62,24.05],[121.60,23.90],[121.52,23.60],[121.45,23.30],[121.38,23.08],[121.22,22.85],[121.10,22.70],[120.95,22.50],[120.90,22.33],[120.88,22.10],[120.85,21.92],[120.74,21.95],[120.70,22.05],[120.62,22.30],[120.50,22.45],[120.35,22.55],[120.27,22.65],[120.20,22.85],[120.10,23.05],[120.08,23.25],[120.12,23.45],[120.15,23.70],[120.25,23.90],[120.40,24.15],[120.55,24.35],[120.68,24.55],[120.85,24.75],[120.95,24.88],[121.05,25.00],[121.25,25.10],[121.40,25.20]].map(([a, b]) => geo(a, b));
+const RIDGE = [[121.62,24.85],[121.30,24.40],[121.12,24.00],[120.98,23.47],[120.88,22.85],[120.82,22.25]].map(([a, b]) => geo(a, b));
+const YUSHAN = geo(120.96, 23.47);
+const ISLANDS = [
+  { ...geo(119.58, 23.57), r: 5.5, h: 1.6 }, { ...geo(119.64, 23.64), r: 3.2, h: 1.2 }, { ...geo(119.50, 23.50), r: 2.8, h: 1.0 }, { ...geo(119.55, 23.42), r: 2.2, h: 0.9 },
+  { ...geo(121.49, 22.66), r: 3.0, h: 3.2 }, { ...geo(121.55, 22.04), r: 4.4, h: 5.5 }
+];
+function segDist(px, pz, a, b) { const vx = b.x - a.x, vz = b.z - a.z, wx = px - a.x, wz = pz - a.z; const t = Math.max(0, Math.min(1, (wx * vx + wz * vz) / (vx * vx + vz * vz))); return Math.hypot(px - (a.x + vx * t), pz - (a.z + vz * t)); }
+function sdTaiwan(x, z) {
+  let d = 1e9, inside = false;
+  for (let i = 0, j = TW.length - 1; i < TW.length; j = i++) {
+    const a = TW[i], b = TW[j]; d = Math.min(d, segDist(x, z, a, b));
+    if (((a.z > z) !== (b.z > z)) && (x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x)) inside = !inside;
+  }
+  return inside ? d : -d;
+}
+function ridgeDist(x, z) { let d = 1e9; for (let i = 0; i < RIDGE.length - 1; i++) d = Math.min(d, segDist(x, z, RIDGE[i], RIDGE[i + 1])); return d; }
+function hash(x, y) { let h = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function vnoise(x, y) { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf); const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
+function fbm(x, y) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < 4; i++) { s += a * vnoise(x * f, y * f); f *= 2.03; a *= 0.5; } return s; }
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function heightAt(x, z) {
+  const sd = sdTaiwan(x, z); let h;
+  if (sd > 0) {
+    // 圓潤版：山脈用較低頻的雜訊，山形寬而圓，地面細碎起伏減少
+    const dr = ridgeDist(x, z) * (0.82 + 0.45 * fbm(x * 0.035 + 11, z * 0.035 + 5)), n = fbm(x * 0.04 + 3, z * 0.04 + 7);
+    let m = 22 * Math.exp(-(dr * dr) / (26 * 26)) * (0.4 + 1.5 * n * n) * smooth(0, 18, sd);
+    const dy = Math.hypot(x - YUSHAN.x, z - YUSHAN.z); m += 9 * Math.exp(-(dy * dy) / 110) * smooth(0, 10, sd);
+    h = 0.35 + smooth(0, 9, sd) * 1.3 + m + fbm(x * 0.06, z * 0.06) * 0.9 * smooth(0, 6, sd);
+  } else h = Math.max(-9, -0.7 + sd * 0.14);
+  for (const s of ISLANDS) {
+    const d = Math.hypot(x - s.x, z - s.z), e = s.r - d;
+    const ih = e > 0 ? 0.35 + Math.min(1, e / 1.5) * 0.6 + s.h * Math.exp(-(d * d) / (s.r * s.r * 0.35)) : -0.7 + e * 0.14;
+    h = Math.max(h, ih);
+  }
+  return h;
+}
+const LAND = TH.land.map(([h, c]) => [h, new THREE.Color(c)]), DEEP = new THREE.Color(TH.deep), SHALLOW = new THREE.Color(TH.shallow);
+const terrainColor = (h, x, z) => {
+  const n = (vnoise(x * 0.3, z * 0.3) - 0.5) * 2 * TH.grain, c = new THREE.Color();
+  if (h < 0.05) c.copy(SHALLOW).lerp(DEEP, Math.min(1, Math.max(0, -h / 3)));
+  else { // 顏色在高度之間連續漸變，沒有明顯的色帶邊界
+    let i = 0; while (i < LAND.length - 1 && h > LAND[i + 1][0]) i++;
+    if (i >= LAND.length - 1) c.copy(LAND[LAND.length - 1][1]);
+    else { const [h0, c0] = LAND[i], [h1, c1] = LAND[i + 1]; c.copy(c0).lerp(c1, smooth(h0, h1, h)); }
+  }
+  c.offsetHSL(0, 0, n); return c;
+};
+let terrain;
+function buildTerrain() {
+  const W = 280, D = 390, SX = SET.hq ? 210 : 150, SZ = SET.hq ? 290 : 210;
+  const g = new THREE.PlaneGeometry(W, D, SX, SZ); g.rotateX(-Math.PI / 2); g.translate(-20, 0, -2);
+  const pos = g.attributes.position, col = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), h = heightAt(x, z); pos.setY(i, h);
+    const c = terrainColor(h, x, z); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals();
+  terrain = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  terrain.receiveShadow = true; terrain.castShadow = true; scene.add(terrain);
+}
+/* ---- 海洋 ---- */
+let ocean, oceanBase;
+function buildOcean() {
+  const g = new THREE.PlaneGeometry(1800, 1800, 70, 70); g.rotateX(-Math.PI / 2);
+  oceanBase = Float32Array.from(g.attributes.position.array);
+  ocean = new THREE.Mesh(g, new THREE.MeshPhongMaterial({ color: TH.ocean, transparent: true, opacity: 0.78, shininess: 70, specular: 0xd9f2ff }));
+  ocean.position.y = 0.05; scene.add(ocean);
+  const far = new THREE.Mesh(new THREE.CircleGeometry(2400, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: TH.far }));
+  far.position.y = -10; scene.add(far);
+}
+function animateOcean(t) {
+  const p = ocean.geometry.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = oceanBase[i * 3], z = oceanBase[i * 3 + 2]; p.array[i * 3 + 1] = Math.sin(x * 0.045 + t * 1.1) * 0.35 + Math.cos(z * 0.05 + t * 0.8) * 0.3; }
+  p.needsUpdate = true; ocean.geometry.computeVertexNormals();
+}
+/* ---- 裝飾物 ---- */
+const M = c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
+const mesh = (g, m, cast = true) => { const o = new THREE.Mesh(g, m); o.castShadow = cast; o.receiveShadow = true; return o; };
+const placeAt = (o, lon, lat, dy = 0) => { const p = geo(lon, lat); o.position.set(p.x, heightAt(p.x, p.z) + dy, p.z); scene.add(o); return o; };
+const spinners = [], clouds = [], boats = [], smokes = [];
+// 圓角方塊：讓房子、船、背包等邊角圓潤
+const RB = (w, h, d, r = 0.3) => new THREE.RoundedBoxGeometry(w, h, d, 3, Math.min(r, Math.min(w, h, d) / 2 - 0.001));
+function turbine() {
+  const g = new THREE.Group(); const w = M('#f4f6f8');
+  const tw = mesh(new THREE.CylinderGeometry(0.22, 0.4, 11, 14), w); tw.position.y = 5.5; g.add(tw);
+  const hub = new THREE.Group(); hub.position.set(0, 11, 0.45); g.add(hub);
+  hub.add(mesh(new THREE.SphereGeometry(0.5, 16, 12), w));
+  for (let i = 0; i < 3; i++) { const b = mesh(new THREE.SphereGeometry(1, 12, 10), w); b.scale.set(0.24, 2.7, 0.09); b.position.y = 2.7; const a = new THREE.Group(); a.rotation.z = i * Math.PI * 2 / 3; a.add(b); hub.add(a); }
+  hub.rotation.z = Math.random() * 6; spinners.push(hub); g.rotation.y = -0.6; return g;
+}
+function solar() { const g = new THREE.Group(), pm = new THREE.MeshStandardMaterial({ color: '#3a62b8', roughness: 0.3, metalness: 0.4 }); for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) { const p = mesh(RB(2.6, 0.14, 1.6, 0.06), pm); p.position.set(i * 3, 0.9, j * 2.4); p.rotation.x = -0.45; g.add(p); } return g; }
+function tower() {
+  const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#7fc8b8', roughness: 0.3, metalness: 0.3 });
+  const base = mesh(RB(4, 4, 4, 0.5), m); base.position.y = 2; g.add(base);
+  for (let i = 0; i < 7; i++) { const s = mesh(new THREE.CylinderGeometry(1.25, 1.7, 2.1, 4), m); s.rotation.y = Math.PI / 4; s.position.y = 4.8 + i * 2.05; g.add(s); }
+  const sp = mesh(new THREE.CylinderGeometry(0.08, 0.3, 4, 6), M('#dfe6ea')); sp.position.y = 20.5; g.add(sp); return g;
+}
+function factory() {
+  const g = new THREE.Group();
+  const b = mesh(RB(6, 2.6, 4, 0.45), M('#d3d8e0')); b.position.y = 1.3; g.add(b);
+  const r = mesh(RB(6.3, 0.5, 4.3, 0.22), M('#8fa0b6')); r.position.y = 2.75; g.add(r);
+  [-1.5, 1.2].forEach((x, i) => { const c = mesh(new THREE.CylinderGeometry(0.45, 0.6, 6, 16), M(i ? '#eef1f4' : '#e0705a')); c.position.set(x, 3, -1); g.add(c); smokes.push({ g, x, y: 6.3, z: -1, puffs: [] }); });
+  return g;
+}
+function temple() {
+  const g = new THREE.Group();
+  const b = mesh(RB(5, 2.2, 3.2, 0.35), M('#d64534')); b.position.y = 1.1; g.add(b);
+  const roof = mesh(new THREE.CylinderGeometry(0.5, 4.2, 1.6, 4, 1), M('#2f8a6b')); roof.rotation.y = Math.PI / 4; roof.scale.set(1.15, 1, 0.75); roof.position.y = 3; g.add(roof);
+  const ridge = mesh(new THREE.CapsuleGeometry(0.17, 5.3, 4, 10), M('#f2c230')); ridge.rotation.z = Math.PI / 2; ridge.position.y = 3.85; g.add(ridge); return g;
+}
+function lighthouse() {
+  const g = new THREE.Group();
+  const t = mesh(new THREE.CylinderGeometry(0.8, 1.2, 7, 12), M('#ffffff')); t.position.y = 3.5; g.add(t);
+  const l = mesh(new THREE.CylinderGeometry(0.9, 0.9, 1.1, 12), new THREE.MeshStandardMaterial({ color: '#ffe680', emissive: '#ffcc33', emissiveIntensity: 0.8 })); l.position.y = 7.6; g.add(l);
+  const c = mesh(new THREE.ConeGeometry(1.1, 1.2, 12), M('#d64534')); c.position.y = 8.7; g.add(c); return g;
+}
+const cloudMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, transparent: true, opacity: 0.92, depthWrite: false });
+function cloud() {
+  const g = new THREE.Group(), m = cloudMat;
+  for (let i = 0; i < 5; i++) { const s = new THREE.Mesh(new THREE.SphereGeometry(4 + Math.random() * 4, 18, 12), m); s.position.set(i * 5 - 10, Math.random() * 2, Math.random() * 4 - 2); s.scale.y = 0.6; g.add(s); }
+  return g;
+}
+function boat(col) {
+  // 船頭朝 +x
+  const g = new THREE.Group();
+  const h = mesh(RB(4.2, 1, 1.7, 0.42), M('#ffffff')); h.position.y = 0.4; g.add(h);
+  const bow = mesh(new THREE.SphereGeometry(0.85, 16, 12), M('#ffffff')); bow.scale.set(1.3, 0.58, 1); bow.position.set(2.05, 0.42, 0); g.add(bow);
+  const stripe = mesh(RB(4.25, 0.22, 1.75, 0.1), M(col)); stripe.position.y = 0.62; g.add(stripe);
+  const c = mesh(RB(1.7, 1.05, 1.25, 0.3), M(col)); c.position.set(-0.5, 1.35, 0); g.add(c);
+  const win = mesh(RB(0.12, 0.35, 0.9, 0.05), M('#d8f1ff'), false); win.position.set(0.37, 1.5, 0); g.add(win);
+  const wake = new THREE.Mesh(new THREE.CircleGeometry(1, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, depthWrite: false }));
+  wake.rotation.x = -Math.PI / 2; wake.scale.set(3.2, 0.9, 1); wake.position.set(-3.2, 0.42, 0); g.add(wake);
+  return g;
+}
+// 台灣藍鵲：頭朝 +z，翅膀分內外兩節，可以拍翅與滑翔
+function magpie() {
+  const g = new THREE.Group(), blue = M('#2f6fe0'), white = M('#ffffff');
+  const body = mesh(new THREE.SphereGeometry(0.9, 18, 14), blue); body.scale.set(0.92, 0.82, 1.55); g.add(body);
+  const belly = mesh(new THREE.SphereGeometry(0.8, 16, 12), M('#7fa9f2')); belly.scale.set(0.78, 0.66, 1.3); belly.position.set(0, -0.2, 0.15); g.add(belly);
+  const head = mesh(new THREE.SphereGeometry(0.62, 18, 14), M('#171b24')); head.position.set(0, 0.42, 1.35); g.add(head);
+  [-1, 1].forEach(s => { const e = mesh(new THREE.SphereGeometry(0.12, 10, 8), M('#ffd23f'), false); e.position.set(s * 0.34, 0.56, 1.66); g.add(e); const p = mesh(new THREE.SphereGeometry(0.06, 8, 6), M('#111111'), false); p.position.set(s * 0.4, 0.58, 1.74); g.add(p); });
+  const bk = mesh(new THREE.ConeGeometry(0.17, 0.62, 14), M('#e23b2e')); bk.rotation.x = Math.PI / 2; bk.position.set(0, 0.36, 2.15); g.add(bk);
+  const tail = new THREE.Group(); tail.position.set(0, 0.05, -1.15); g.add(tail);
+  [[0, 2.3, 0.3], [-0.28, 1.6, 0.22], [0.28, 1.6, 0.22]].forEach(([x, len, w]) => {
+    const f = mesh(new THREE.SphereGeometry(1, 14, 10), blue); f.scale.set(w, 0.07, len); f.position.set(x, 0, -len); f.rotation.y = -x * 0.25; tail.add(f);
+    const tip = mesh(new THREE.SphereGeometry(1, 12, 8), white); tip.scale.set(w * 1.05, 0.08, 0.32); tip.position.set(x * 1.1, 0.01, -len * 2 + 0.25); tail.add(tip);
+  });
+  const wings = [-1, 1].map(s => {
+    const inner = new THREE.Group(); inner.position.set(s * 0.6, 0.22, 0.2); g.add(inner);
+    const a = mesh(new THREE.SphereGeometry(1, 16, 10), blue); a.scale.set(0.95, 0.09, 0.62); a.position.x = s * 0.85; inner.add(a);
+    const outer = new THREE.Group(); outer.position.x = s * 1.65; inner.add(outer);
+    const b = mesh(new THREE.SphereGeometry(1, 16, 10), blue); b.scale.set(0.95, 0.08, 0.52); b.position.set(s * 0.8, 0, -0.08); outer.add(b);
+    const tip = mesh(new THREE.SphereGeometry(1, 12, 8), white); tip.scale.set(0.42, 0.085, 0.36); tip.position.set(s * 1.45, 0, -0.2); outer.add(tip);
+    return { s, inner, outer };
+  });
+  g.rotation.order = 'YXZ';
+  g.userData = { wings, tail, u: Math.random() * 6, head: 0, bank: 0, ph: 0, amp: 0.7, cyc: 0 };
+  return g;
+}
+// 藍鵲的飛行路線（繞著臺灣上空，高度隨地形保持安全距離）
+function birdPath(u) { return new THREE.Vector3(-8 + 58 * Math.cos(u) + 14 * Math.cos(2 * u), 47 + 5 * Math.sin(3 * u), 5 + 118 * Math.sin(u)); }
+// 船的航線：沿著海岸線外側繞一圈，保證不會開上陸地或小島
+const SEA_C = { x: 8, z: 0 }, SEA_N = 180; let seaFar = null;
+function seaRoute(margin) {
+  const N = SEA_N, C = SEA_C;
+  if (!seaFar) { // 從中心往外每 2 度看一次：最遠的陸地（含離島）在哪裡
+    seaFar = [];
+    for (let i = 0; i < N; i++) {
+      const a = i / N * Math.PI * 2, dx = Math.cos(a), dz = Math.sin(a); let far = 0;
+      for (let d = 330; d > 0; d -= 1.5) if (heightAt(C.x + dx * d, C.z + dz * d) > -0.45) { far = d; break; }
+      seaFar.push(far);
+    }
+  }
+  const r = seaFar.map(f => f + margin), W = 6;
+  const mx = r.map((_, i) => { let m = 0; for (let k = -W; k <= W; k++) m = Math.max(m, r[(i + k + N) % N]); return m; });
+  const sm = mx.map((_, i) => { let s = 0; for (let k = -W; k <= W; k++) s += mx[(i + k + N) % N]; return s / (2 * W + 1); });
+  return new THREE.CatmullRomCurve3(sm.map((rr, i) => { const a = i / N * Math.PI * 2; return new THREE.Vector3(C.x + Math.cos(a) * rr, 0, C.z + Math.sin(a) * rr); }), true, 'centripetal');
+}
+let bird, trees;
+function buildDecor() {
+  [[120.42, 24.08], [120.37, 23.96], [120.32, 23.85], [120.50, 24.22], [120.60, 24.36]].forEach(([a, b]) => placeAt(turbine(), a, b));
+  [[120.30, 23.60], [120.26, 23.28], [120.22, 23.17]].forEach(([a, b]) => placeAt(solar(), a, b));
+  placeAt(tower(), 121.58, 25.02);
+  placeAt(factory(), 120.52, 24.27);
+  placeAt(temple(), 120.47, 22.70);
+  placeAt(lighthouse(), 120.80, 21.98);
+  // 樹林
+  // 圓圓的樹冠，顏色依配色主題隨機搭配
+  const tg = new THREE.SphereGeometry(1.25, 14, 10); tg.translate(0, 2.35, 0);
+  const trg = new THREE.CylinderGeometry(0.2, 0.3, 1.3, 8); trg.translate(0, 0.65, 0);
+  const N = SET.hq ? 520 : 280;
+  trees = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ roughness: 0.85 }), N);
+  const trunks = new THREE.InstancedMesh(trg, M(TH.trunk), N);
+  const wsum = TH.trees.reduce((a, t) => a + t[1], 0), pickTree = () => { let r = Math.random() * wsum; for (const [c, w] of TH.trees) { if ((r -= w) <= 0) return c; } return TH.trees[0][0]; };
+  const avoid = ALL.map(l => geo(l.lon, l.lat)), mtx = new THREE.Matrix4(), mt2 = new THREE.Matrix4(), q0 = new THREE.Quaternion(), tc = new THREE.Color(); let k = 0, guard = 0;
+  while (k < N && guard++ < 20000) {
+    const x = -95 + Math.random() * 195, z = -175 + Math.random() * 345, sd = sdTaiwan(x, z); if (sd < 2) continue;
+    const h = heightAt(x, z); if (h < 1.6 || h > 20) continue;
+    if (avoid.some(p => Math.hypot(p.x - x, p.z - z) < 7)) continue;
+    const s = 0.7 + Math.random() * 0.75, sy = 1 + Math.random() * 0.35, pos = new THREE.Vector3(x, h - 0.2, z);
+    mtx.compose(pos, q0, new THREE.Vector3(s, s * sy, s)); mt2.compose(pos, q0, new THREE.Vector3(s, s, s));
+    trees.setMatrixAt(k, mtx); trunks.setMatrixAt(k, mt2);
+    trees.setColorAt(k, tc.set(pickTree()).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06)); k++;
+  }
+  trees.count = trunks.count = k; trees.castShadow = true; if (trees.instanceColor) trees.instanceColor.needsUpdate = true; scene.add(trees, trunks);
+  for (let i = 0; i < 9; i++) { const c = cloud(); c.position.set(-200 + Math.random() * 400, 70 + Math.random() * 25, -220 + Math.random() * 440); c.userData.v = 1.5 + Math.random() * 2; clouds.push(c); scene.add(c); }
+  // 船：三條離岸距離不同的航線，船頭永遠朝前進方向
+  const routes = [seaRoute(11), seaRoute(24), seaRoute(40)];
+  [[0, 0.0, 5.5, '#3b8fe0'], [1, 0.5, -4.5, '#e2574c'], [2, 0.25, 6, '#f2a93b'], [2, 0.75, 5, '#3bb38a']].forEach(([ri, u, v, col]) => {
+    const b = boat(col), path = routes[ri]; b.rotation.order = 'YXZ';
+    b.userData = { path, len: path.getLength(), u, v, ph: Math.random() * 6 }; boats.push(b); scene.add(b);
+  });
+  bird = magpie(); bird.scale.setScalar(0.95); scene.add(bird);
+  { const U = bird.userData, p = birdPath(U.u), q = birdPath(U.u + 0.004); U.head = Math.atan2(q.x - p.x, q.z - p.z); }
+}
+
+/* ---- 關卡標記 ---- */
+const markers = {}; const hitboxes = [];
+function markerState(id) { const r = P && P.progress.lv[id] || {}; return { p: !!r.p, g: !!r.g, tried: !!r.n, locked: !isOpen(id) }; }
+function markerTex(l, st) {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const col = l.id === 'FINAL' ? '#8C6900' : UNITC[l.unit];
+  x.beginPath(); x.arc(128, 124, 100, 0, 7); x.fillStyle = 'rgba(0,0,0,.25)'; x.fill();
+  x.beginPath(); x.arc(128, 116, 100, 0, 7); x.fillStyle = st.locked ? '#c3c9d2' : st.g ? '#ffe066' : st.p ? '#b8f0cb' : '#ffffff'; x.fill();
+  x.lineWidth = 16; x.strokeStyle = st.locked ? '#7c8592' : col; x.stroke();
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.font = '108px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  x.globalAlpha = st.locked ? 0.55 : 1; x.fillText(st.locked ? '🔒' : l.icon, 128, 120); x.globalAlpha = 1;
+  const label = l.id === 'FINAL' ? '★' : String(l.num);
+  x.beginPath(); x.arc(208, 42, 38, 0, 7); x.fillStyle = '#23324a'; x.fill(); x.lineWidth = 6; x.strokeStyle = '#fff'; x.stroke();
+  x.fillStyle = '#fff'; x.font = '900 40px "Noto Sans TC",sans-serif'; x.fillText(label, 208, 45);
+  if (st.p) { x.font = '60px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; x.fillText(st.g ? '🌟' : '✅', 50, 208); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+// 關卡底座：邊緣圓弧的圓餅
+const PUCK = new THREE.LatheGeometry([[0, 0], [2.75, 0], [2.93, 0.18], [2.92, 0.5], [2.65, 0.8], [2.25, 0.9], [0, 0.9]].map(([x, y]) => new THREE.Vector2(x, y)), 40);
+function buildMarkers() {
+  // 路徑
+  const order = [...LEVELS];
+  const pts = [];
+  for (let i = 0; i < order.length - 1; i++) {
+    const a = geo(order[i].lon, order[i].lat), b = geo(order[i + 1].lon, order[i + 1].lat);
+    if (order[i].special || order[i + 1].special) continue;
+    for (let s = 0; s <= 24; s++) { const t = s / 24, x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t; pts.push(new THREE.Vector3(x, Math.max(0.5, heightAt(x, z)) + 0.7, z)); }
+    pts.push(null);
+  }
+  let seg = [];
+  const lineMat = new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 1.6, gapSize: 1.2, transparent: true, opacity: 0.9 });
+  pts.forEach(p => { if (p) seg.push(p); else { const g = new THREE.BufferGeometry().setFromPoints(seg); const ln = new THREE.Line(g, lineMat); ln.computeLineDistances(); scene.add(ln); seg = []; } });
+  ALL.forEach(l => {
+    const p = geo(l.lon, l.lat), y = Math.max(0.4, heightAt(p.x, p.z)), g = new THREE.Group(); g.position.set(p.x, y, p.z);
+    const col = l.id === 'FINAL' ? '#f5b700' : UNITC[l.unit];
+    const base = mesh(PUCK, M(col)); g.add(base);
+    const pole = mesh(new THREE.CylinderGeometry(0.16, 0.16, 7.5, 8), M('#f4f6f8')); pole.position.y = 4.2; g.add(pole);
+    const ring = mesh(new THREE.TorusGeometry(3.1, 0.35, 8, 32), new THREE.MeshStandardMaterial({ color: '#ffd54a', emissive: '#c98a00', emissiveIntensity: 0.45, metalness: 0.4, roughness: 0.3 }));
+    ring.rotation.x = Math.PI / 2; ring.position.y = 0.6; ring.visible = false; g.add(ring);
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: markerTex(l, markerState(l.id)) })); sp.position.y = 10.5; sp.scale.set(7, 7, 1); g.add(sp);
+    const hit = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 16, 8), new THREE.MeshBasicMaterial({ visible: false })); hit.position.y = 8; hit.userData.level = l.id; g.add(hit); hitboxes.push(hit);
+    sp.userData.level = l.id; hitboxes.push(sp);
+    if (l.id === 'FINAL') { const fl = mesh(new THREE.BoxGeometry(3, 1.8, 0.08), M('#e23b2e')); fl.position.set(1.6, 6.8, 0); g.add(fl); }
+    scene.add(g); markers[l.id] = { g, sp, ring, phase: Math.random() * 6 };
+  });
+}
+function refreshMarkers() {
+  if (!markers.L01) return;
+  ALL.forEach(l => {
+    const m = markers[l.id], st = markerState(l.id);
+    m.sp.material.map.dispose(); m.sp.material.map = markerTex(l, st); m.sp.material.needsUpdate = true;
+    m.ring.visible = st.p;
+  });
+}
+
+/* ---- 探險家 ---- */
+let avatar = null, avatarHome = null, AV_SCALE = 1.25;
+function buildAvatar(av, eq = []) {
+  const A = AVATARS[av] || AVATARS[0], g = new THREE.Group(), has = id => eq.includes(id);
+  const leg = new THREE.CylinderGeometry(0.26, 0.24, 1.1, 8);
+  [-0.3, 0.3].forEach(x => { const l = mesh(leg, M(A.pants)); l.position.set(x, 0.55, 0); g.add(l); const s = mesh(RB(0.52, 0.32, 0.74, 0.14), M('#5a3b22')); s.position.set(x, 0.13, 0.08); g.add(s); });
+  const body = mesh(new THREE.CapsuleGeometry(0.72, 0.8, 6, 14), M(A.shirt)); body.position.y = 1.85; g.add(body);
+  [-1, 1].forEach(s => { const a = mesh(new THREE.CapsuleGeometry(0.22, 0.85, 4, 8), M(A.shirt)); a.position.set(s * 0.95, 1.9, 0); a.rotation.z = s * 0.25; g.add(a); const h = mesh(new THREE.SphereGeometry(0.24, 10, 8), M(A.skin)); h.position.set(s * 1.1, 1.35, 0); g.add(h); });
+  const head = mesh(new THREE.SphereGeometry(0.66, 18, 14), M(A.skin)); head.position.y = 3.05; g.add(head);
+  [-0.22, 0.22].forEach(x => { const e = mesh(new THREE.SphereGeometry(0.09, 8, 6), M('#1b1f2a'), false); e.position.set(x, 3.1, 0.6); g.add(e); const c = mesh(new THREE.SphereGeometry(0.11, 8, 6), M('#ff9a9a'), false); c.position.set(x * 1.7, 2.92, 0.52); g.add(c); });
+  const hair = mesh(new THREE.SphereGeometry(0.69, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.45), M('#2b2018')); hair.position.y = 3.08; g.add(hair);
+  if (has('crown')) {
+    const cr = new THREE.Group(), gm = new THREE.MeshStandardMaterial({ color: '#ffd23f', metalness: 0.6, roughness: 0.25, emissive: '#7a5200', emissiveIntensity: 0.3 });
+    cr.add(mesh(new THREE.CylinderGeometry(0.6, 0.6, 0.35, 16, 1, true), gm));
+    for (let i = 0; i < 6; i++) { const s = mesh(new THREE.ConeGeometry(0.15, 0.45, 6), gm); const a = i / 6 * Math.PI * 2; s.position.set(Math.cos(a) * 0.55, 0.38, Math.sin(a) * 0.55); cr.add(s); }
+    cr.position.y = 3.62; g.add(cr);
+  } else {
+    const brim = mesh(new THREE.CylinderGeometry(1.05, 1.05, 0.08, 20), M(A.hat)); brim.position.y = 3.5; g.add(brim);
+    const top = mesh(new THREE.CylinderGeometry(0.55, 0.66, 0.55, 18), M(A.hat)); top.position.y = 3.78; g.add(top);
+    const band = mesh(new THREE.CylinderGeometry(0.67, 0.67, 0.14, 18), M('#fff2c4')); band.position.y = 3.6; g.add(band);
+  }
+  const bp = mesh(RB(1.0, 1.1, 0.55, 0.2), M('#b07a3c')); bp.position.set(0, 1.95, -0.78); g.add(bp);
+  if (has('scarf')) { const s = mesh(new THREE.TorusGeometry(0.55, 0.17, 8, 18), M('#e23b2e')); s.rotation.x = Math.PI / 2; s.position.y = 2.55; g.add(s); const t = mesh(new THREE.BoxGeometry(0.3, 0.8, 0.12), M('#e23b2e')); t.position.set(0.3, 2.1, 0.62); g.add(t); }
+  if (has('flag')) { const p = mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), M('#d9d9d9')); p.position.set(-0.35, 3.1, -0.85); g.add(p); const f = mesh(new THREE.BoxGeometry(0.04, 0.6, 0.95), M('#ff8a3d')); f.position.set(-0.35, 4.1, -1.35); g.add(f); }
+  if (has('scope')) { const s = mesh(new THREE.CylinderGeometry(0.13, 0.18, 0.9, 10), new THREE.MeshStandardMaterial({ color: '#c9a227', metalness: 0.7, roughness: 0.3 })); s.rotation.z = Math.PI / 2.4; s.position.set(0.55, 1.6, 0.68); g.add(s); }
+  if (has('cape')) { const c = mesh(new THREE.PlaneGeometry(1.7, 2.3, 1, 4), new THREE.MeshStandardMaterial({ color: '#7d4cdb', side: THREE.DoubleSide, roughness: 0.8 })); c.position.set(0, 1.55, -1.08); c.rotation.x = 0.12; g.add(c); }
+  if (has('wings')) { [-1, 1].forEach(s => { const w = mesh(new THREE.SphereGeometry(1, 12, 8), M('#2a63d6')); w.scale.set(1.3, 0.55, 0.12); w.position.set(s * 1.25, 2.6, -1.0); w.rotation.z = s * 0.5; g.add(w); const tip = mesh(new THREE.SphereGeometry(0.4, 10, 8), M('#ffffff')); tip.scale.set(1, 0.6, 0.2); tip.position.set(s * 2.3, 3.1, -1.0); g.add(tip); }); }
+  if (has('halo')) { const h = mesh(new THREE.TorusGeometry(0.6, 0.08, 8, 28), new THREE.MeshStandardMaterial({ color: '#fff3a0', emissive: '#ffd54a', emissiveIntensity: 1.2 }), false); h.rotation.x = Math.PI / 2; h.position.y = 4.4; g.add(h); }
+  if (has('medal')) { const m = mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.08, 16), new THREE.MeshStandardMaterial({ color: '#ffd23f', metalness: 0.7, roughness: 0.2, emissive: '#7a5200', emissiveIntensity: 0.4 })); m.rotation.x = Math.PI / 2; m.position.set(0, 2.15, 0.75); g.add(m); }
+  g.scale.setScalar(AV_SCALE); return g;
+}
+function setAvatar() {
+  const old = avatar; AV_SCALE = 2.1; avatar = buildAvatar(P.avatar, P.progress.eq || []); AV_SCALE = 1.25;
+  if (old) { avatar.position.copy(old.position); avatar.rotation.y = old.rotation.y; scene.remove(old); }
+  else { const l = LV[P.lastLevel || 'L01']; avatar.position.copy(standPos(l.id)); }
+  scene.add(avatar); avatarHome = avatar.position.clone();
+}
+function standPos(id) { const m = markers[id].g.position; const x = m.x + 4.6, z = m.z + 2.6; return new THREE.Vector3(x, Math.max(0.5, heightAt(x, z)) + 0.05, z); }
+/* 頭像預覽 */
+const avatarPics = [];
+function makeAvatarPics() {
+  if (avatarPics.length) return;
+  try {
+    const r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(220, 220); r.outputColorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x88aacc, 1.6)); const d = new THREE.DirectionalLight(0xffffff, 1.6); d.position.set(3, 5, 6); s.add(d);
+    const c = new THREE.PerspectiveCamera(30, 1, 0.1, 100); c.position.set(2.2, 3.9, 9.5); c.lookAt(0, 2.6, 0);
+    AVATARS.forEach((a, i) => { const g = buildAvatar(i); g.rotation.y = 0.35; s.add(g); r.render(s, c); avatarPics[i] = r.domElement.toDataURL('image/png'); s.remove(g); });
+    r.dispose(); r.forceContextLoss && r.forceContextLoss();
+  } catch (e) { AVATARS.forEach((a, i) => avatarPics[i] = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${a.shirt}"/></svg>`)); }
+}
+
+/* ---- 鏡頭與動畫 ---- */
+let camTween = null, hop = null, sceneActive = true;
+function resize() { const w = innerWidth, h = (window.visualViewport ? visualViewport.height : innerHeight); renderer.setSize(w, h, false); canvas.style.height = h + 'px'; camera.aspect = w / h; camera.fov = w < h ? 55 : 42; camera.updateProjectionMatrix(); }
+window.addEventListener('resize', resize);
+const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+function flyTo(target, dist, dur = 1.1, dir) {
+  const fromT = controls.target.clone(), fromP = camera.position.clone();
+  const d = dir ? dir.clone().normalize() : fromP.clone().sub(fromT).normalize();
+  if (d.y < 0.55) { d.y = 0.55; d.normalize(); }
+  const toP = target.clone().add(d.multiplyScalar(dist));
+  camTween = { t0: performance.now(), dur: dur * 1000, fromT, fromP, toT: target.clone(), toP };
+}
+function overview(unit) {
+  const ls = unit === 'all' ? ALL : ALL.filter(l => l.unit === +unit);
+  const c = new THREE.Vector3(); ls.forEach(l => { const p = geo(l.lon, l.lat); c.x += p.x; c.z += p.z; }); c.divideScalar(ls.length);
+  flyTo(c, unit === 'all' ? 330 : 230, 1.2, new THREE.Vector3(0, 1.25, 1));
+}
+function hopTo(id, cb) {
+  if (!avatar) return;
+  const from = avatar.position.clone(), to = standPos(id), d = from.distanceTo(to);
+  let peak = Math.max(from.y, to.y) + 3;
+  for (let i = 1; i < 12; i++) { const t = i / 12; peak = Math.max(peak, heightAt(from.x + (to.x - from.x) * t, from.z + (to.z - from.z) * t) + 5); }
+  if (d < 0.5) { cb && cb(); return; }
+  avatar.rotation.y = Math.atan2(to.x - from.x, to.z - from.z);
+  hop = { t0: performance.now(), dur: Math.max(500, Math.min(1700, d * 11)), from, to, peak, cb }; AU.play('hop');
+}
+const clock = new THREE.Clock();
+function loop() {
+  requestAnimationFrame(loop);
+  const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime, now = performance.now();
+  if (!sceneActive) return;
+  if (camTween) { const k = Math.min(1, (now - camTween.t0) / camTween.dur), e = ease(k); controls.target.lerpVectors(camTween.fromT, camTween.toT, e); camera.position.lerpVectors(camTween.fromP, camTween.toP, e); if (k >= 1) camTween = null; }
+  controls.target.x = Math.max(-170, Math.min(130, controls.target.x)); controls.target.z = Math.max(-200, Math.min(200, controls.target.z));
+  controls.update();
+  animateOcean(t);
+  spinners.forEach(s => s.rotation.z -= dt * 2.2);
+  clouds.forEach(c => { c.position.x += c.userData.v * dt; if (c.position.x > 260) c.position.x = -260; });
+  boats.forEach(b => {
+    const u = b.userData; u.u = ((u.u + u.v * dt / u.len) % 1 + 1) % 1;
+    const p = u.path.getPointAt(u.u), tg = u.path.getTangentAt(u.u), dir = Math.sign(u.v);
+    b.position.set(p.x, 0.02 + Math.sin(t * 1.6 + u.ph) * 0.12, p.z);
+    // 船頭（+x）對準前進方向，再加一點點左右搖晃
+    b.rotation.set(Math.sin(t * 1.3 + u.ph) * 0.05, Math.atan2(tg.x * dir, tg.z * dir) - Math.PI / 2, Math.sin(t * 1.6 + u.ph) * 0.03);
+  });
+  if (bird) {
+    const U = bird.userData; U.u += dt * 0.085;
+    const p = birdPath(U.u), q = birdPath(U.u + 0.004), hd = Math.atan2(q.x - p.x, q.z - p.z);
+    let turn = hd - U.head; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); U.head = hd;
+    // 轉彎時身體往內側傾斜；上升時抬頭
+    U.bank += (THREE.MathUtils.clamp(-turn / Math.max(dt, 1e-3) * 4, -0.6, 0.6) - U.bank) * Math.min(1, dt * 3);
+    const climb = Math.atan2(q.y - p.y, Math.hypot(q.x - p.x, q.z - p.z));
+    // 拍翅約 3.5 秒，再滑翔約 2.5 秒，交替進行
+    U.cyc += dt; const flapping = (U.cyc % 6) < 3.5;
+    U.amp += ((flapping ? 0.7 : 0.06) - U.amp) * Math.min(1, dt * 2.5); U.ph += dt * (flapping ? 8.5 : 2);
+    const f = Math.sin(U.ph) * U.amp, f2 = Math.sin(U.ph - 0.7) * U.amp;
+    U.wings.forEach(w => { w.inner.rotation.z = w.s * (0.12 + f); w.outer.rotation.z = w.s * f2 * 0.7; });
+    U.tail.rotation.x = Math.sin(U.ph * 0.5) * 0.04 - climb * 0.5;
+    bird.position.set(p.x, p.y - f * 0.35, p.z);
+    bird.rotation.set(-climb, hd, U.bank);
+  }
+  smokes.forEach(s => {
+    if (Math.random() < dt * 2.5) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), new THREE.MeshStandardMaterial({ color: '#eef1f4', transparent: true, opacity: 0.8 })); p.position.set(s.x, s.y, s.z); s.g.add(p); s.puffs.push({ p, life: 0 }); }
+    s.puffs = s.puffs.filter(o => { o.life += dt; o.p.position.y += dt * 1.6; o.p.position.x += dt * 0.8; o.p.scale.setScalar(1 + o.life * 0.9); o.p.material.opacity = Math.max(0, 0.8 - o.life * 0.3); if (o.life > 2.6) { s.g.remove(o.p); o.p.geometry.dispose(); o.p.material.dispose(); return false; } return true; });
+  });
+  const camD = camera.position.distanceTo(controls.target), sc = Math.max(6.5, Math.min(19, camD / 21));
+  cloudMat.opacity = Math.max(0, Math.min(0.9, (camD - 170) / 120)); clouds.forEach(c => c.visible = cloudMat.opacity > 0.02);
+  for (const id in markers) { const m = markers[id]; m.sp.position.y = 10.5 + Math.sin(t * 2 + m.phase) * 0.5 + (sc - 7) * 0.4; m.sp.scale.set(sc, sc, 1); if (m.ring.visible) m.ring.rotation.z = t; }
+  if (hop && avatar) {
+    const k = Math.min(1, (now - hop.t0) / hop.dur), base = hop.from.clone().lerp(hop.to, k);
+    base.y += Math.sin(Math.PI * k) * (hop.peak - (hop.from.y + hop.to.y) / 2); avatar.position.copy(base);
+    if (k >= 1) { const cb = hop.cb; hop = null; avatarHome = avatar.position.clone(); cb && cb(); }
+  } else if (avatar && avatarHome) { avatar.position.y = avatarHome.y + Math.abs(Math.sin(t * 2.4)) * 0.25; }
+  renderer.render(scene, camera);
+}
+
+/* ---- 點選關卡 ---- */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2(); let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+canvas.addEventListener('pointerup', e => {
+  if (!down || !P) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); const dt = performance.now() - down.t; down = null;
+  if (moved > 10 || dt > 600) return;
+  const r = canvas.getBoundingClientRect(); ptr.x = ((e.clientX - r.left) / r.width) * 2 - 1; ptr.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+  ray.setFromCamera(ptr, camera); const hit = ray.intersectObjects(hitboxes, false)[0];
+  if (hit) selectLevel(hit.object.userData.level); else hideSheet();
+});
+let selected = null;
+function selectLevel(id, fly = true) {
+  const l = LV[id]; selected = id; AU.play('click');
+  if (fly) flyTo(markers[id].g.position.clone().add(new THREE.Vector3(0, 4, 0)), 120, 1.0);
+  hopTo(id); P.lastLevel = id;
+  showSheet(l);
+}
+function showSheet(l) {
+  const r = P.progress.lv[l.id] || {}, open = isOpen(l.id), unit = window.UNITS.find(u => u.id === l.unit);
+  const tag = l.id === 'FINAL' ? `<span class="tag" style="background:#8C6900">隱藏關卡</span>` : `<span class="tag" style="background:${UNITC[l.unit]}">${unit.name}・第 ${l.num} 關</span>`;
+  const best = r.n ? `最佳：答對 ${r.b}/${l.qs.length}・⭐ ${r.s}/${l.qs.length * 3}${r.g ? '・🌟 金郵票' : r.p ? '・📮 已得郵票' : ''}` : '尚未挑戰';
+  let lockMsg = '';
+  if (!open) lockMsg = l.id === 'FINAL' ? `集滿 ${LEVELS.length} 枚郵票才能登上玉山（目前 ${stats(P.progress).stamps} 枚）` : '老師還沒有開放這一關喔！';
+  $('#sheet').innerHTML = `<button class="close" id="sheetX">✕</button>${tag}
+    <div class="lesson">${esc(l.lesson)}</div><h2>${l.icon} ${esc(l.title)}</h2>
+    <div class="meta"><span>📍 ${esc(l.place)}</span><span>📖 課本 ${esc(l.page)} 頁</span><span>📝 ${l.qs.length} 題・答對 ${need(l)} 題得郵票</span></div>
+    <div class="row"><div class="best">${best}</div>${open ? `<button class="btn big green" id="goBtn">開始挑戰 ▶</button>` : `<div class="lockmsg">🔒 ${lockMsg}</div>`}</div>`;
+  $('#sheet').classList.add('show'); $('#tip').classList.add('hidden');
+  $('#sheetX').onclick = hideSheet;
+  const go = $('#goBtn'); if (go) go.onclick = () => startLevel(l.id);
+}
+function hideSheet() { $('#sheet').classList.remove('show'); selected = null; if (P) $('#tip').classList.remove('hidden'); }
+
+/* =================== HUD =================== */
+function renderHUD() {
+  if (!P) return; const s = stats(P.progress);
+  $('#playerChip').innerHTML = `<span class="who"><img src="${avatarPics[P.avatar] || ''}" alt="">${esc(P.cls)}班 ${esc(P.seat)}號 ${esc(P.name)}</span><span class="stat">📮 ${s.stamps}/${LEVELS.length}</span><span class="stat">⭐ ${s.stars}</span>`;
+}
+document.querySelectorAll('#unitTabs button').forEach(b => b.onclick = () => { document.querySelectorAll('#unitTabs button').forEach(x => x.classList.toggle('on', x === b)); AU.play('click'); hideSheet(); overview(b.dataset.u); });
+$('#musicBtn').onclick = () => { SET.music = !SET.music; saveSet(); syncMusic(); toast(SET.music ? '🎵 背景音樂：開' : '🎵 背景音樂：關'); };
+$('#menuBtn').onclick = () => { AU.play('click'); openMenu(true); };
+$('#shade').onclick = () => openMenu(false);
+function openMenu(on) { $('#menu').classList.toggle('show', on); $('#shade').classList.toggle('hidden', !on); updateMenuLabels(); }
+function updateMenuLabels() { document.querySelector('[data-m=sfx]').textContent = '🔔 音效：' + (SET.sfx ? '開' : '關'); document.querySelector('[data-m=quality]').textContent = '✨ 畫質：' + (SET.hq ? '高' : '省電'); }
+document.querySelectorAll('#menu .mi').forEach(b => b.onclick = () => { AU.play('click'); const m = b.dataset.m; if (m !== 'sfx' && m !== 'quality') openMenu(false); MENU[m](); });
+$('#nextBtn').onclick = () => {
+  AU.play('click');
+  openModal(`<h3>👋 換下一位同學？</h3><p><b>${esc(P.name)}</b>，你的進度已經自動儲存${API.on() ? '並上傳給老師' : '在這台平板'}了。</p><p>按「確定」後回到登入畫面，讓下一位同學開始。</p><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px"><button class="btn white" id="nA">繼續玩</button><button class="btn" id="nB">確定，換人</button></div>`);
+  $('#nA').onclick = closeModal; $('#nB').onclick = () => { closeModal(); logout(); };
+};
+
+/* =================== 登入流程 =================== */
+let loginState = { cls: '', seat: '', name: '', avatar: 0, step: 1, found: null };
+// 全形數字（中文輸入法打出的 ０７）轉成半形，並去掉空白
+const halfDigits = s => String(s || '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0)).replace(/\s+/g, '');
+function showLogin() {
+  sceneActive = false; P = null; selected = null;
+  ['#hud', '#unitTabs', '#tip'].forEach(s => $(s).classList.add('hidden')); hideSheet(); $('#tip').classList.add('hidden');
+  $('#quiz').classList.add('hidden'); $('#login').classList.remove('hidden'); closeModal(); openMenu(false);
+  if (avatar) { scene.remove(avatar); avatar = null; }
+  loginState = { cls: CFG.CLASSES.length === 1 ? CFG.CLASSES[0] : '', seat: '', name: '', avatar: Math.floor(Math.random() * AVATARS.length), step: 1, found: null };
+  renderLogin();
+}
+function renderLogin() {
+  const S = loginState, el = $('#loginPanel');
+  if (S.step === 1) {
+    const clsUI = CFG.CLASSES.length ? `<div class="clsbtns">${CFG.CLASSES.map(c => `<button data-c="${esc(c)}" class="${S.cls === c ? 'on' : ''}">${esc(c)}</button>`).join('')}</div>` : `<input class="inp" id="iCls" inputmode="numeric" maxlength="4" placeholder="例如 601" value="${esc(S.cls)}">`;
+    el.innerHTML = `<div class="guide"><div class="bird">🐦</div><div class="say">我是台灣藍鵲「藍藍」！先告訴我你是誰，我們就出發去環島探險吧！</div></div>
+      <div class="grid"><div class="full"><label>① 班級</label>${clsUI}</div>
+      <div class="seatcol"><label>② 座號</label><input class="inp" id="iSeat" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" placeholder="例如 7" value="${esc(S.seat)}" autocomplete="off"></div>
+      <div><label>③ 姓名</label><input class="inp" id="iName" maxlength="12" placeholder="輸入你的名字" value="${esc(S.name)}" autocomplete="off"></div></div>
+      <div class="err" id="lErr"></div>
+      <div style="text-align:right"><button class="btn big" id="lNext">下一步 ▶</button></div>`;
+    const keep = () => { S.seat = $('#iSeat').value; S.name = $('#iName').value; };
+    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { S.cls = b.dataset.c; keep(); AU.play('click'); renderLogin(); });
+    $('#iSeat').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#iName').focus(); } });
+    $('#iName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); loginNext(); } });
+    $('#lNext').onclick = loginNext;
+  } else if (S.step === 2) {
+    const f = S.found;
+    el.innerHTML = `<div class="guide"><div class="bird">🐦</div><div class="say">${f ? `歡迎回來！我找到 <b>${esc(S.cls)}班 ${esc(S.seat)}號</b> 的探險紀錄，名字是「<b>${esc(f.name)}</b>」。<br>這是你嗎？` : ''}</div></div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><button class="btn white" id="lNo">不是我，回上一步</button><button class="btn big green" id="lYes">是我！繼續探險 ▶</button></div>`;
+    $('#lNo').onclick = () => { S.step = 1; S.found = null; renderLogin(); };
+    $('#lYes').onclick = () => { S.name = f.name; S.avatar = f.avatar || 0; S.step = 3; renderLogin(); };
+  } else {
+    makeAvatarPics();
+    el.innerHTML = `<div class="guide"><div class="bird">🐦</div><div class="say">嗨，<b>${esc(S.name)}</b>！選一位探險家當你的分身吧！</div></div>
+      <div class="avgrid">${AVATARS.map((a, i) => `<button class="av ${S.avatar === i ? 'on' : ''}" data-a="${i}"><img src="${avatarPics[i]}" alt="">${a.name}</button>`).join('')}</div>
+      <div class="err" id="lErr"></div>
+      <div style="display:flex;gap:10px;justify-content:space-between;margin-top:6px"><button class="btn white" id="lBack">◀ 上一步</button><button class="btn big green" id="lGo">開始冒險 🚀</button></div>`;
+    el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => { S.avatar = +b.dataset.a; AU.play('click'); el.querySelectorAll('.av').forEach(x => x.classList.toggle('on', x === b)); });
+    $('#lBack').onclick = () => { S.step = 1; S.found = null; renderLogin(); };
+    $('#lGo').onclick = enterGame;
+  }
+}
+async function loginNext() {
+  const S = loginState; AU.init();
+  if (!CFG.CLASSES.length) S.cls = halfDigits($('#iCls').value);
+  S.name = ($('#iName').value || '').trim();
+  const err = (m, f) => { $('#lErr').textContent = m; AU.play('bad'); if (f && $(f)) $(f).focus(); };
+  if (!/^\d{3,4}$/.test(S.cls)) return err('請選擇或輸入班級（例如 601）', '#iCls');
+  const seatRaw = halfDigits($('#iSeat').value).replace(/號$/, '');
+  if (!/^\d{1,2}$/.test(seatRaw) || +seatRaw < 1) return err('請輸入你的座號（數字，例如 7）', '#iSeat');
+  S.seat = String(+seatRaw); $('#iSeat').value = S.seat;
+  if (!S.name) return err('請輸入你的姓名');
+  $('#lNext').disabled = true; $('#lNext').textContent = '查詢中…';
+  const key = S.cls + '-' + S.seat, local = LS.get(K_PLAYERS, {})[key];
+  let cloud = null, cloudOK = false;
+  if (API.on()) {
+    try { const r = await API.get({ action: 'load', cls: S.cls, seat: S.seat }, 8000); if (r && r.ok) { cloudOK = true; applyConfig(r.config); if (r.found) cloud = r; } } catch (e) {}
+  }
+  S.cloudOK = cloudOK; S.cloud = cloud; S.local = local;
+  const known = cloud || local;
+  if (known && known.name && known.name !== S.name) { S.found = { name: known.name, avatar: known.avatar }; S.step = 2; }
+  else { if (known) S.avatar = known.avatar || 0; S.step = 3; }
+  renderLogin();
+}
+function enterGame() {
+  const S = loginState, key = S.cls + '-' + S.seat;
+  // 雲端可連線時以雲端為準（老師重設過的紀錄不會被平板舊資料蓋回來），離線時用平板上的紀錄
+  let progress;
+  if (S.cloudOK) progress = mergeProgress(S.cloud ? S.cloud.progress : null, null);
+  else progress = mergeProgress(S.local ? S.local.progress : null, null);
+  P = { key, cls: S.cls, seat: S.seat, name: S.name, avatar: S.avatar, progress, lastLevel: 'L01' };
+  const firstOpen = LEVELS.find(l => isOpen(l.id) && !(progress.lv[l.id] || {}).p) || LEVELS[0]; P.lastLevel = firstOpen.id;
+  persist(null);
+  $('#login').classList.add('hidden'); ['#hud', '#unitTabs', '#tip'].forEach(s => $(s).classList.remove('hidden'));
+  sceneActive = true; setAvatar(); refreshMarkers(); renderHUD(); syncMusic(); setSync('ok'); flushQueue();
+  document.querySelectorAll('#unitTabs button').forEach(x => x.classList.toggle('on', x.dataset.u === 'all'));
+  overview('all');
+  setTimeout(() => toast(`🐦 ${P.name}，出發吧！點旗幟開始挑戰「${firstOpen.title}」`, 3200), 600);
+  lastAct = Date.now();
+  if (!API.on()) { /* 離線模式提示一次 */ }
+}
+function logout() {
+  if (P) { persist(null); toast(`👋 再見，${P.name}！進度已儲存`); }
+  Q = null; showLogin();
+}
+
+/* =================== 閒置自動登出 =================== */
+let lastAct = Date.now(), idleOpen = false, idleTimer = null;
+['pointerdown', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, () => { lastAct = Date.now(); }, { passive: true }));
+setInterval(() => {
+  if (!P || idleOpen) return;
+  if (Date.now() - lastAct > CFG.IDLE_MINUTES * 60000) {
+    idleOpen = true; let n = 30;
+    openModal(`<h3>⏰ 還有人在玩嗎？</h3><p>平板已經一段時間沒有人操作了。<b id="idleN">30</b> 秒後會自動登出，換下一位同學。</p><div style="text-align:right"><button class="btn green big" id="idleKeep">我還在！</button></div>`);
+    idleTimer = setInterval(() => { n--; const e = $('#idleN'); if (e) e.textContent = n; if (n <= 0) { clearInterval(idleTimer); idleOpen = false; logout(); } }, 1000);
+    $('#idleKeep').onclick = () => { clearInterval(idleTimer); idleOpen = false; lastAct = Date.now(); closeModal(); };
+  }
+}, 5000);
+
+/* =================== 作答引擎 =================== */
+let Q = null;
+function startLevel(id) {
+  const l = LV[id]; if (!isOpen(id)) return;
+  AU.play('click'); hideSheet();
+  Q = { l, idx: 0, res: [], start: Date.now(), stars: 0, correct: 0, hints: 0 };
+  sceneActive = false; $('#quiz').classList.remove('hidden'); $('#qTitle').textContent = `${l.icon} ${l.title}`;
+  renderQ();
+}
+$('#quitBtn').onclick = () => {
+  if (!Q) return; AU.play('click');
+  if (Q.done) { endQuiz(); return; }
+  openModal(`<h3>要離開這一關嗎？</h3><p>這一關還沒完成，離開後這次作答不會記錄。</p><div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn white" id="qA">繼續作答</button><button class="btn red" id="qB">離開</button></div>`);
+  $('#qA').onclick = closeModal; $('#qB').onclick = () => { closeModal(); endQuiz(); };
+};
+function endQuiz() { Q = null; $('#quiz').classList.add('hidden'); sceneActive = true; clock.getDelta(); if (P && selected === null && P.lastLevel) showSheet(LV[P.lastLevel]); renderHUD(); }
+function pips() { $('#qPips').innerHTML = Q.l.qs.map((q, i) => `<i class="${i < Q.res.length ? (Q.res[i].ok ? 'ok' : 'no') : i === Q.idx ? 'now' : ''}"></i>`).join(''); $('#qStars').textContent = '⭐ ' + Q.stars; }
+
+function cardHTML(c) {
+  let h = `<div class="card"><h4>📋 ${esc(c.title)}</h4>`;
+  if (c.k === 'text') h += c.body.map(p => `<p>${esc(p)}</p>`).join('');
+  if (c.k === 'table') h += `<div style="overflow-x:auto"><table>${c.rows.map((r, i) => `<tr>${r.map(x => i === 0 ? `<th>${esc(x)}</th>` : `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+  if (c.k === 'chat') h += `<div class="chat">${c.msgs.map(m => `<div class="bubble ${m[2] === 'r' ? 'r' : ''}"><small>${esc(m[0])}</small>${esc(m[1])}</div>`).join('')}</div>`;
+  if (c.k === 'pie') {
+    const cols = ['#ff8a3d', '#4f7cff', '#3fb37f', '#f5b700', '#b06cf0', '#ef5d7a', '#7a8aa0'], tot = c.data.reduce((s, d) => s + d[1], 0);
+    let a0 = -Math.PI / 2, paths = '';
+    c.data.forEach((d, i) => { const a1 = a0 + d[1] / tot * Math.PI * 2, R = 90, r = 50, la = a1 - a0 > Math.PI ? 1 : 0, P2 = (a, rr) => `${(110 + Math.cos(a) * rr).toFixed(2)},${(110 + Math.sin(a) * rr).toFixed(2)}`; paths += `<path d="M${P2(a0, R)}A${R},${R} 0 ${la} 1 ${P2(a1, R)}L${P2(a1, r)}A${r},${r} 0 ${la} 0 ${P2(a0, r)}Z" fill="${cols[i % cols.length]}" stroke="#fff" stroke-width="2"/>`; a0 = a1; });
+    h += `<div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap;justify-content:center"><svg viewBox="0 0 220 220" width="200" height="200">${paths}</svg><div>${c.data.map((d, i) => `<div style="display:flex;gap:8px;align-items:center;font-size:17px;font-weight:700;margin:4px 0"><span style="width:16px;height:16px;border-radius:4px;background:${cols[i % cols.length]}"></span>${esc(d[0])}　${d[1]}%</div>`).join('')}</div></div>`;
+  }
+  if (c.k === 'bar') {
+    const mx = Math.max(...c.data.map(d => d[1])) * 1.15, W = 460, H = 220, bw = W / c.data.length;
+    let b = '';
+    c.data.forEach((d, i) => { const bh = d[1] / mx * (H - 40), x = i * bw + bw * 0.2; b += `<rect x="${x}" y="${H - 24 - bh}" width="${bw * 0.6}" height="${bh}" rx="6" fill="#ef7f9a"/><text x="${x + bw * 0.3}" y="${H - 30 - bh}" text-anchor="middle" font-size="15" font-weight="700" fill="#23324a">${d[1].toLocaleString()}</text><text x="${x + bw * 0.3}" y="${H - 5}" text-anchor="middle" font-size="15" font-weight="700" fill="#23324a">民國${esc(d[0])}</text>`; });
+    h += `<svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:520px;display:block;margin:0 auto"><line x1="0" y1="${H - 24}" x2="${W}" y2="${H - 24}" stroke="#23324a" stroke-width="2"/>${b}</svg><div class="src">單位：${esc(c.unit || '')}</div>`;
+  }
+  if (c.src) h += `<div class="src">${esc(c.src)}</div>`;
+  return h + '</div>';
+}
+
+const T = {}; // 題型
+T.choice = {
+  init(q, s) { s.order = shuffle(q.o.map((_, i) => i)); s.sel = null; s.out = new Set(); },
+  html(q, s) { return `<div class="opts">${s.order.map((oi, k) => `<button class="opt" data-i="${oi}"><span class="k">${'ABCDEF'[k]}</span><span>${esc(q.o[oi])}</span></button>`).join('')}</div>`; },
+  bind(q, s, el, upd) { el.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (s.locked) return; s.sel = +b.dataset.i; AU.play('click'); el.querySelectorAll('.opt').forEach(x => x.classList.toggle('sel', x === b)); upd(); }); },
+  ready: s => s.sel !== null, check: (q, s) => s.sel === q.a,
+  reveal(q, s, el) { el.querySelectorAll('.opt').forEach(b => { const i = +b.dataset.i; if (i === q.a) b.classList.add('right'); else if (i === s.sel) b.classList.add('wrong'); }); },
+  hint2(q, s, el) { const c = s.order.filter(i => i !== q.a && !s.out.has(i) && i !== s.sel); const w = c[Math.floor(Math.random() * c.length)]; if (w === undefined) return '已經沒有可以刪去的選項了。'; s.out.add(w); el.querySelector(`.opt[data-i="${w}"]`).classList.add('out'); return '藍藍幫你刪去了一個錯誤選項！'; },
+  solve(q, s) { s.sel = q.a; }
+};
+T.multi = {
+  init(q, s) { s.order = shuffle(q.o.map((_, i) => i)); s.sel = new Set(); },
+  html(q, s) { return `<div class="opts">${s.order.map((oi, k) => `<button class="opt" data-i="${oi}"><span class="k">${'ABCDEFG'[k]}</span><span>${esc(q.o[oi])}</span></button>`).join('')}</div>`; },
+  bind(q, s, el, upd) { el.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (s.locked) return; const i = +b.dataset.i; s.sel.has(i) ? s.sel.delete(i) : s.sel.add(i); AU.play('click'); b.classList.toggle('sel'); upd(); }); },
+  ready: s => s.sel.size > 0, check: (q, s) => s.sel.size === q.a.length && q.a.every(i => s.sel.has(i)),
+  reveal(q, s, el) { el.querySelectorAll('.opt').forEach(b => { const i = +b.dataset.i, ok = q.a.includes(i); if (ok && s.sel.has(i)) b.classList.add('right'); else if (!ok && s.sel.has(i)) b.classList.add('wrong'); else if (ok) b.classList.add('missed', 'right'); }); },
+  hint2(q) { return `這一題共有 <b>${q.a.length}</b> 個正確答案。`; },
+  solve(q, s) { s.sel = new Set(q.a); }
+};
+T.tf = {
+  init(q, s) { s.sel = null; },
+  html() { return `<div class="tfrow"><button class="opt" data-v="1">⭕ 對</button><button class="opt" data-v="0">❌ 錯</button></div>`; },
+  bind(q, s, el, upd) { el.querySelectorAll('.opt').forEach(b => b.onclick = () => { if (s.locked) return; s.sel = b.dataset.v === '1'; AU.play('click'); el.querySelectorAll('.opt').forEach(x => x.classList.toggle('sel', x === b)); upd(); }); },
+  ready: s => s.sel !== null, check: (q, s) => s.sel === q.a,
+  reveal(q, s, el) { el.querySelectorAll('.opt').forEach(b => { const v = b.dataset.v === '1'; if (v === q.a) b.classList.add('right'); else if (v === s.sel) b.classList.add('wrong'); }); },
+  hint2: null, solve(q, s) { s.sel = q.a; }
+};
+T.order = {
+  init(q, s) { s.pool = shuffle(q.o.map((_, i) => i)); if (s.pool.every((v, i) => v === i)) s.pool.reverse(); s.seq = []; s.lockN = 0; },
+  html(q, s) {
+    return `<div class="slots">${q.o.map((_, k) => { const v = s.seq[k]; return `<div class="slot ${v !== undefined ? 'fill' : ''} ${k < s.lockN ? 'lock' : ''}" data-k="${k}"><span class="n">${k + 1}</span><span>${v !== undefined ? esc(q.o[v]) : '<span style="color:#8aa3c2">點下方的卡片放到這裡</span>'}</span></div>`; }).join('')}</div>
+      <div class="pool">${s.pool.map(i => `<button class="chipq" data-i="${i}">${esc(q.o[i])}</button>`).join('')}</div>`;
+  },
+  bind(q, s, el, upd) {
+    el.querySelectorAll('.pool .chipq').forEach(b => b.onclick = () => { if (s.locked) return; const i = +b.dataset.i; s.pool = s.pool.filter(x => x !== i); s.seq.push(i); AU.play('click'); rerender(); });
+    el.querySelectorAll('.slot.fill').forEach(sl => sl.onclick = () => { if (s.locked) return; const k = +sl.dataset.k; if (k < s.lockN) return; const v = s.seq[k]; s.seq.splice(k, 1); s.pool.push(v); AU.play('click'); rerender(); });
+    function rerender() { el.innerHTML = T.order.html(q, s); T.order.bind(q, s, el, upd); upd(); }
+  },
+  ready: (s, q) => s.seq.length === q.o.length, check: (q, s) => s.seq.every((v, i) => v === i),
+  reveal(q, s, el) { el.querySelectorAll('.slot').forEach((sl, k) => sl.classList.add(s.seq[k] === k ? 'right' : 'wrong')); },
+  hint2(q, s, el, rer) { const k = s.lockN; if (k >= q.o.length - 1) return '已經給過很多提示囉！'; const rest = s.seq.slice(k).concat(s.pool).filter(v => v !== k); s.seq = s.seq.slice(0, k).concat([k]); s.pool = rest; s.lockN = k + 1; rer(); return `藍藍幫你放好了第 ${k + 1} 個！`; },
+  solve(q, s) { s.seq = q.o.map((_, i) => i); s.pool = []; }
+};
+const PAIRC = ['#ffd54a', '#8fd3ff', '#b6f0a0', '#ffb3c7', '#d6b8ff', '#ffc89a'];
+T.match = {
+  init(q, s) { s.right = shuffle(q.p.map((_, i) => i)); if (s.right.every((v, i) => v === i)) s.right.reverse(); s.pair = {}; s.selL = null; s.lockSet = new Set(); },
+  html(q, s) {
+    const usedR = Object.entries(s.pair);
+    const L = q.p.map((p, i) => { const has = s.pair[i] !== undefined; const ci = has ? i : -1; return `<button class="mitem ${s.selL === i ? 'sel' : ''}" data-l="${i}" style="${has ? `background:${PAIRC[ci % PAIRC.length]}` : ''}"><span class="b">${i + 1}</span>${esc(p[0])}</button>`; }).join('');
+    const R = s.right.map(j => { const e = usedR.find(([li, rj]) => rj === j); const li = e ? +e[0] : -1; return `<button class="mitem" data-r="${j}" style="${li >= 0 ? `background:${PAIRC[li % PAIRC.length]}` : ''}"><span class="b">${li >= 0 ? li + 1 : ''}</span>${esc(q.p[j][1])}</button>`; }).join('');
+    return `<div style="font-size:14px;color:var(--muted);font-weight:700;margin-bottom:8px">先點左邊，再點右邊配成一對（同顏色＝一對）</div><div class="match"><div class="col">${L}</div><div class="col">${R}</div></div>`;
+  },
+  bind(q, s, el, upd) {
+    const rer = () => { el.innerHTML = T.match.html(q, s); T.match.bind(q, s, el, upd); upd(); };
+    el.querySelectorAll('[data-l]').forEach(b => b.onclick = () => { if (s.locked) return; const i = +b.dataset.l; if (s.lockSet.has(i)) return; s.selL = s.selL === i ? null : i; AU.play('click'); rer(); });
+    el.querySelectorAll('[data-r]').forEach(b => b.onclick = () => {
+      if (s.locked) return; const j = +b.dataset.r;
+      const owner = Object.keys(s.pair).find(k => s.pair[k] === j);
+      if (s.selL === null) { if (owner !== undefined && !s.lockSet.has(+owner)) { delete s.pair[owner]; AU.play('click'); rer(); } return; }
+      if (owner !== undefined) { if (s.lockSet.has(+owner)) return; delete s.pair[owner]; }
+      s.pair[s.selL] = j; s.selL = null; AU.play('click'); rer();
+    });
+  },
+  ready: (s, q) => Object.keys(s.pair).length === q.p.length, check: (q, s) => q.p.every((_, i) => s.pair[i] === i),
+  reveal(q, s, el) { el.querySelectorAll('[data-l]').forEach(b => { const i = +b.dataset.l; b.style.background = ''; b.classList.add(s.pair[i] === i ? 'right' : 'wrong'); }); },
+  hint2(q, s, el, rer) { const i = q.p.findIndex((_, k) => s.pair[k] !== k); if (i < 0) return '目前的配對看起來都對喔！'; const owner = Object.keys(s.pair).find(k => s.pair[k] === i); if (owner !== undefined) delete s.pair[owner]; s.pair[i] = i; s.lockSet.add(i); rer(); return `藍藍幫你配好了第 ${i + 1} 組！`; },
+  solve(q, s) { q.p.forEach((_, i) => s.pair[i] = i); }
+};
+const BUCKC = ['#A75A28', '#4267D4', '#17784A'];
+T.classify = {
+  init(q, s) { s.items = shuffle(q.i.map((_, i) => i)); s.place = {}; s.sel = null; s.lockSet = new Set(); },
+  html(q, s) {
+    const pool = s.items.filter(i => s.place[i] === undefined);
+    return `<div style="font-size:14px;color:var(--muted);font-weight:700;margin-bottom:8px">先點一張卡片，再點要放進去的類別（點已放好的卡片可以拿回來）</div>
+      <div class="pool">${pool.map(i => `<button class="chipq ${s.sel === i ? 'sel' : ''}" data-i="${i}">${esc(q.i[i][0])}</button>`).join('') || '<span style="color:var(--muted);font-weight:700">✔ 全部分類好了，檢查一下再送出！</span>'}</div>
+      <div class="buckets" style="grid-template-columns:repeat(${q.c.length},1fr)">${q.c.map((c, ci) => `<div class="bucket ${s.sel !== null ? 'hot' : ''}" data-c="${ci}"><div class="bh" style="background:${BUCKC[ci % 3]}">${esc(c)}</div>${s.items.filter(i => s.place[i] === ci).map(i => `<button class="chipq ${s.lockSet.has(i) ? 'lock' : ''}" data-p="${i}">${esc(q.i[i][0])}</button>`).join('')}</div>`).join('')}</div>`;
+  },
+  bind(q, s, el, upd) {
+    const rer = () => { el.innerHTML = T.classify.html(q, s); T.classify.bind(q, s, el, upd); upd(); };
+    el.querySelectorAll('.pool [data-i]').forEach(b => b.onclick = e => { e.stopPropagation(); if (s.locked) return; const i = +b.dataset.i; s.sel = s.sel === i ? null : i; AU.play('click'); rer(); });
+    el.querySelectorAll('[data-p]').forEach(b => b.onclick = e => { e.stopPropagation(); if (s.locked) return; const i = +b.dataset.p; if (s.lockSet.has(i)) return; delete s.place[i]; s.sel = i; AU.play('click'); rer(); });
+    el.querySelectorAll('.bucket').forEach(b => b.onclick = () => { if (s.locked || s.sel === null) return; s.place[s.sel] = +b.dataset.c; s.sel = null; AU.play('click'); rer(); });
+  },
+  ready: (s, q) => Object.keys(s.place).length === q.i.length, check: (q, s) => q.i.every((it, i) => s.place[i] === it[1]),
+  reveal(q, s, el) { el.querySelectorAll('[data-p]').forEach(b => { const i = +b.dataset.p, ok = s.place[i] === q.i[i][1]; b.classList.add(ok ? 'right' : 'wrong'); if (!ok) b.insertAdjacentHTML('beforeend', `<span class="fix">→ 應該是「${esc(q.c[q.i[i][1]])}」</span>`); }); },
+  hint2(q, s, el, rer) { const i = s.items.find(k => s.place[k] !== q.i[k][1]); if (i === undefined) return '目前的分類看起來都對喔！'; s.place[i] = q.i[i][1]; s.lockSet.add(i); if (s.sel === i) s.sel = null; rer(); return `藍藍幫你放好了「${esc(q.i[i][0])}」！`; },
+  solve(q, s) { q.i.forEach((it, i) => s.place[i] = it[1]); }
+};
+
+function renderQ() {
+  const q = Q.l.qs[Q.idx], tp = T[q.t], s = {}; tp.init(q, s);
+  Q.cur = { q, s, hints: 0, answered: false, readCard: !q.card };
+  pips();
+  const maxH = tp.hint2 ? 2 : 1;
+  const box = $('#qbox');
+  const head = `<div class="qhead"><span class="qno">第 ${Q.idx + 1} 題</span><span class="qtype">${TYPE_NAME[q.t]}</span>${q.card ? '<span class="qtype" style="background:#2b5b85">📋 素養題</span>' : ''}</div>`;
+  if (q.card && !Q.cur.readCard) {
+    box.innerHTML = head + `<div class="hintbox">🐦 這是素養題！先仔細讀完資料卡，再開始作答。</div><div style="height:10px"></div>` + cardHTML(q.card) + `<div class="readbtn"><button class="btn big" id="readOk">📖 我讀完了，開始作答</button></div>`;
+    $('#readOk').onclick = () => { Q.cur.readCard = true; AU.play('click'); drawQ(); };
+    box.scrollIntoView({ block: 'start' }); $('#quiz').scrollTop = 0;
+    return;
+  }
+  drawQ();
+  function drawQ() {
+    box.innerHTML = head + (q.card ? cardHTML(q.card) : '') + `<div class="qtext">${esc(q.q)}</div><div id="qArea"></div><div id="qHint"></div>
+      <div class="qfoot"><button class="btn white" id="hintBtn">💡 提示（剩 ${maxH}）</button><button class="btn big" id="subBtn" disabled>確認答案 ✔</button></div><div id="qFb"></div>`;
+    const area = $('#qArea'); area.innerHTML = tp.html(q, s);
+    const upd = () => { $('#subBtn').disabled = !tp.ready(s, q) || Q.cur.answered; };
+    const rer = () => { area.innerHTML = tp.html(q, s); tp.bind(q, s, area, upd); upd(); };
+    tp.bind(q, s, area, upd); upd();
+    $('#hintBtn').onclick = () => {
+      if (Q.cur.answered || Q.cur.hints >= maxH) return; Q.cur.hints++; AU.play('hint');
+      let msg = Q.cur.hints === 1 ? `💡 ${esc(q.h)}` : `💡 ${tp.hint2(q, s, area, rer)}`;
+      $('#qHint').insertAdjacentHTML('beforeend', `<div class="hintbox">${msg}</div>`);
+      const left = maxH - Q.cur.hints; $('#hintBtn').textContent = left ? `💡 提示（剩 ${left}）` : '💡 提示用完了'; $('#hintBtn').disabled = !left;
+      upd();
+    };
+    $('#subBtn').onclick = submit;
+    $('#quiz').scrollTop = 0;
+  }
+}
+function submit() {
+  const { q, s } = Q.cur; if (Q.cur.answered) return; const tp = T[q.t];
+  Q.cur.answered = true; s.locked = true;
+  const ok = tp.check(q, s), st = ok ? Math.max(1, 3 - Q.cur.hints) : 0;
+  Q.res.push({ i: Q.idx, ok, hints: Q.cur.hints }); Q.stars += st; Q.hints += Q.cur.hints; if (ok) Q.correct++;
+  tp.reveal(q, s, $('#qArea')); AU.play(ok ? 'ok' : 'bad'); pips();
+  $('#subBtn').classList.add('hidden'); $('#hintBtn').classList.add('hidden');
+  let ans = '';
+  if (!ok) {
+    if (q.t === 'tf') ans = `正確答案：<b>${q.a ? '⭕ 對' : '❌ 錯'}</b><br>`;
+    if (q.t === 'order') ans = `正確順序：<b>${q.o.map((o, i) => `${i + 1}. ${esc(o)}`).join('　')}</b><br>`;
+    if (q.t === 'match') ans = `正確配對：<br>${q.p.map(p => `・${esc(p[0])} → <b>${esc(p[1])}</b>`).join('<br>')}<br>`;
+  }
+  const last = Q.idx >= Q.l.qs.length - 1;
+  $('#qFb').innerHTML = `<div class="fb ${ok ? 'ok' : 'no'}"><b class="big">${ok ? `🎉 答對了！ +${st} ⭐` : '😵 答錯了，沒關係，看看解析！'}</b>${ans}📘 ${esc(q.e)}</div>
+    <div style="text-align:right;margin-top:12px"><button class="btn big blue" id="nextQ">${last ? '看結果 🏁' : '下一題 ▶'}</button></div>`;
+  $('#nextQ').onclick = () => { AU.play('click'); if (last) finishLevel(); else { Q.idx++; renderQ(); } };
+  setTimeout(() => { const fb = $('#qFb'); if (fb) fb.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, 60);
+}
+function finishLevel() {
+  const l = Q.l, n = l.qs.length, pass = Q.correct >= need(l), gold = Q.correct === n && Q.hints === 0;
+  const before = stats(P.progress), prev = P.progress.lv[l.id] || {};
+  const r = P.progress.lv[l.id] = { b: Math.max(prev.b || 0, Q.correct), s: Math.max(prev.s || 0, Q.stars), p: !!(prev.p || pass), g: !!(prev.g || gold), n: (prev.n || 0) + 1 };
+  if (l.id === 'FINAL' && pass) P.progress.fin = true;
+  const after = stats(P.progress);
+  const unlocked = ITEMS.filter(it => !itemOwned(it, before) && itemOwned(it, after));
+  unlocked.forEach(it => { if (!P.progress.eq.includes(it.id)) P.progress.eq.push(it.id); });
+  persist({ level: l.id, correct: Q.correct, total: n, stars: Q.stars, hints: Q.hints, dur: Math.round((Date.now() - Q.start) / 1000), detail: Q.res.map(x => [x.i, x.ok ? 1 : 0, x.hints]) });
+  Q.done = true; $('#qPips').innerHTML = ''; $('#qStars').textContent = '⭐ ' + Q.stars;
+  const newStamp = pass && !prev.p, newGold = gold && !prev.g;
+  const starStr = '⭐'.repeat(Math.round(Q.stars / (n * 3) * 5)) + '☆'.repeat(5 - Math.round(Q.stars / (n * 3) * 5));
+  const finalUnlocked = before.stamps < LEVELS.length && after.stamps >= LEVELS.length;
+  let html = `<div class="result"><h2>${pass ? (gold ? '🌟 完美通關！' : '🎉 挑戰成功！') : '💪 再接再厲！'}</h2>
+    <div class="stars">${starStr}</div><p style="font-size:19px;font-weight:700;margin:6px 0">答對 ${Q.correct} / ${n} 題・獲得 ⭐ ${Q.stars}・使用提示 ${Q.hints} 次</p>`;
+  if (pass) html += `<div class="stampBig ${gold ? 'gold' : ''}">${l.icon}<small>${gold ? '金郵票' : '探險郵票'}</small></div><p style="font-weight:700">${newGold ? '🌟 全部答對又沒用提示，獲得金郵票！' : newStamp ? `📮 獲得「${esc(l.title)}」郵票！` : gold ? '已經擁有金郵票囉！' : '已經擁有這枚郵票囉！全部答對、不用提示可以拿金郵票喔！'}</p>`;
+  else html += `<p style="font-size:18px">要答對 <b>${need(l)}</b> 題才能拿到郵票。回課本第 ${esc(l.page)} 頁複習一下，再挑戰一次吧！</p>`;
+  unlocked.forEach(it => html += `<div class="newitem">🎁 解鎖新裝備：${it.icon} ${it.name}（已自動穿上）</div><br>`);
+  if (finalUnlocked) html += `<div class="newitem" style="background:#fff1b8">🏔️ 集滿 ${LEVELS.length} 枚郵票！隱藏關卡「玉山之巔」開啟了！</div>`;
+  if (l.id === 'FINAL' && pass) html += `<div class="newitem" style="background:#fff1b8">📜 恭喜登頂！到選單「通關證書」領取你的證書！</div>`;
+  html += `<div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px"><button class="btn white" id="again">🔁 再挑戰一次</button><button class="btn big green" id="back">🗺️ 回到地圖</button></div></div>`;
+  $('#qbox').innerHTML = html; $('#quiz').scrollTop = 0;
+  if (pass) AU.play('stamp');
+  $('#again').onclick = () => startLevel(l.id);
+  $('#back').onclick = () => { endQuiz(); refreshMarkers(); if (unlocked.length) setAvatar(); if (finalUnlocked) setTimeout(() => { selectLevel('FINAL'); }, 400); else if (l.id === 'FINAL' && pass) setTimeout(() => MENU.cert(), 500); };
+}
+function itemOwned(it, st) { return it.need === 'final' ? st.final : st.stamps >= it.need; }
+
+/* =================== 選單內容 =================== */
+const MENU = {
+  help() {
+    openModal(`<h3>📖 遊戲說明</h3><ul>
+      <li>地圖上有 <b>21 個關卡旗幟</b>：🟠 第三單元（西部科技海岸）、🔵 第四單元（南部、東部到北部），每一關是課本的一個小節。</li>
+      <li>點旗幟 → 「開始挑戰」。每關 5～6 題，題型有<b>單選、多選、是非、排序、配對、分類</b>，最後一題通常是要先讀「資料卡」的<b>素養題</b>。</li>
+      <li>每題只有一次作答機會！不會的時候可以按 <b>💡 提示</b>：第 1 次給線索，第 2 次幫你刪去錯誤選項或放好一個答案。</li>
+      <li>答對不用提示 ⭐⭐⭐、用 1 次提示 ⭐⭐、用 2 次提示 ⭐。</li>
+      <li>答對 2/3 以上得 <b>📮 郵票</b>；全對又沒用提示得 <b>🌟 金郵票</b>。可以重複挑戰，會保留最好的成績。</li>
+      <li>郵票越多，<b>🎒 裝備</b>越多！集滿 21 枚郵票會開啟隱藏關卡 <b>🏔️ 玉山之巔</b>，通關後可以領 <b>📜 證書</b>。</li>
+      <li>平板是大家共用的：玩完請按右上角 <b>👋 換下一位</b>。太久沒操作也會自動登出。</li></ul>`);
+  },
+  album() {
+    const pr = P.progress, s = stats(pr);
+    const cell = l => { const r = pr.lv[l.id] || {}; return `<div class="stamp ${r.p ? 'p' : ''} ${r.g ? 'g' : ''}"><div class="ic">${l.icon}</div><div class="nm">${l.id === 'FINAL' ? '' : l.num + '. '}${esc(l.title)}</div><div class="sc">${r.n ? `⭐${r.s}・對${r.b}/${l.qs.length}` : '未挑戰'}</div></div>`; };
+    openModal(`<h3>📮 郵票收藏冊（${s.stamps}/${LEVELS.length}，金郵票 ${s.gold} 枚）</h3>
+      <h4 style="color:${UNITC[3]};margin:8px 0">🔬 第三單元　迎向科技發展新挑戰</h4><div class="album">${LEVELS.filter(l => l.unit === 3).map(cell).join('')}</div>
+      <h4 style="color:${UNITC[4]};margin:14px 0 8px">⚖️ 第四單元　生活中的規範與運作</h4><div class="album">${LEVELS.filter(l => l.unit === 4).map(cell).join('')}</div>
+      <h4 style="color:#8C6900;margin:14px 0 8px">🏔️ 隱藏關卡</h4><div class="album">${cell(FINAL)}</div>`);
+  },
+  items() {
+    const s = stats(P.progress), eq = P.progress.eq || [];
+    openModal(`<h3>🎒 裝備櫃</h3><p>收集郵票就能解鎖裝備，點一下可以穿上／脫下。</p><div class="items">${ITEMS.map(it => { const own = itemOwned(it, s), on = eq.includes(it.id); return `<button class="item ${own ? '' : 'locked'} ${on ? 'on' : ''}" data-it="${it.id}" ${own ? '' : 'disabled'}><div class="ic">${it.icon}</div><b>${it.name}</b><div style="font-size:13px;font-weight:700;margin-top:4px">${own ? (on ? '✅ 穿戴中' : '點我穿上') : it.need === 'final' ? '通關玉山之巔' : `需要 ${it.need} 枚郵票`}</div></button>`; }).join('')}</div>`);
+    document.querySelectorAll('[data-it]').forEach(b => b.onclick = () => { const id = b.dataset.it; const e = P.progress.eq || (P.progress.eq = []); const k = e.indexOf(id); k >= 0 ? e.splice(k, 1) : e.push(id); AU.play('click'); persist(null); setAvatar(); MENU.items(); });
+  },
+  async board() {
+    openModal(`<h3>🏆 ${esc(P.cls)} 班排行榜</h3><p id="bdMsg">讀取中……</p><div id="bd"></div>`);
+    let list = null, src = '';
+    if (API.on()) { try { const r = await API.get({ action: 'board', cls: P.cls }, 9000); if (r && r.ok) { list = r.list; src = '☁️ 全班雲端資料'; } } catch (e) {} }
+    if (!list) { const all = LS.get(K_PLAYERS, {}); list = Object.values(all).filter(x => x.cls === P.cls).map(x => { const s = stats(mergeProgress(x.progress, null)); return { seat: x.seat, name: x.name, stamps: s.stamps, gold: s.gold, stars: s.stars, final: s.final }; }); src = '📱 只顯示在這台平板玩過的同學' + (API.on() ? '（目前無法連線雲端）' : ''); }
+    list.sort((a, b) => (b.stamps - a.stamps) || (b.gold - a.gold) || (b.stars - a.stars));
+    const m = $('#bdMsg'); if (!m) return; m.textContent = src;
+    $('#bd').innerHTML = `<table class="board"><tr><th>名次</th><th>座號</th><th>姓名</th><th>📮</th><th>🌟</th><th>⭐</th></tr>${list.slice(0, 40).map((x, i) => `<tr class="${String(x.seat) === String(P.seat) ? 'me' : ''}"><td>${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</td><td>${esc(x.seat)}</td><td>${esc(x.name)}${x.final ? ' 🏔️' : ''}</td><td>${x.stamps}</td><td>${x.gold}</td><td>${x.stars}</td></tr>`).join('')}</table>`;
+  },
+  async cert() {
+    const s = stats(P.progress);
+    if (!s.final) { openModal(`<h3>📜 通關證書</h3><p>登上 <b>🏔️ 玉山之巔</b>並通過挑戰，就能領取通關證書！</p><p>目前進度：📮 郵票 <b>${s.stamps}</b> / ${LEVELS.length}${s.stamps >= LEVELS.length ? '　→ 玉山之巔已開啟，快去挑戰！' : `　→ 還差 ${LEVELS.length - s.stamps} 枚郵票開啟玉山之巔`}</p>`); return; }
+    openModal(`<h3>📜 通關證書</h3><p>產生中……</p>`);
+    try { await document.fonts.ready; } catch (e) {}
+    const url = drawCert(s);
+    $('#modalBody').innerHTML = `<h3>📜 通關證書</h3><img id="certImg" src="${url}" alt="通關證書"><div style="display:flex;gap:10px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap"><span style="font-size:14px;color:var(--muted);font-weight:700;align-self:center">iPad 可長按圖片「加入照片」</span><a class="btn" download="${esc(P.cls + '-' + P.seat + '-' + P.name)}-寶島公民證書.png" href="${url}" style="text-decoration:none">⬇️ 下載證書</a></div>`;
+  },
+  code() {
+    const code = makeCode();
+    openModal(`<h3>🔑 成績回報碼</h3><p>${API.on() ? '你的成績已經自動上傳給老師。如果老師請你用回報碼交成績，再把下面這串碼抄給老師（或拍照）。' : '這台平板沒有連上雲端。請把下面這串碼複製或拍照，交給老師輸入到「教師後台」。'}</p><div class="codebox" id="codeBox">${code}</div><div style="text-align:right;margin-top:12px"><button class="btn" id="cpy">📋 複製</button></div>`);
+    $('#cpy').onclick = async () => { try { await navigator.clipboard.writeText(code); toast('已複製回報碼'); } catch (e) { toast('請長按回報碼手動複製'); } };
+  },
+  sfx() { SET.sfx = !SET.sfx; saveSet(); updateMenuLabels(); },
+  quality() { SET.hq = !SET.hq; saveSet(); updateMenuLabels(); applyQuality(); toast(SET.hq ? '✨ 高畫質（重新整理後地形也會更精細）' : '🔋 省電模式'); },
+  teacher() { location.href = 'teacher.html'; },
+  credit() {
+    openModal(`<h3>©️ 版權說明</h3><ul>
+      <li>題目依據<b>翰林版國小社會六上第三、四單元</b>課文內容改寫，僅供課堂教學與學生練習使用，請勿用於商業用途。</li>
+      <li>資料卡中的統計數字取自課本所引用的資料來源；標示「示意」者為練習用的虛構資料。</li>
+      <li>3D 寶島地圖、角色與音樂皆由程式即時產生，未使用外部圖片、模型或音樂素材。</li>
+      <li>使用 three.js（MIT 授權）、Google Fonts 粉圓體 Huninn 與 Noto Sans TC（SIL Open Font License）。</li></ul>`);
+  }
+};
+function makeCode() {
+  const pr = P.progress, l = {};
+  ALL.forEach(x => { const r = pr.lv[x.id]; if (r) l[x.id] = [r.b, r.s, r.p ? 1 : 0, r.g ? 1 : 0, r.n]; });
+  const json = JSON.stringify({ c: P.cls, s: P.seat, n: P.name, a: P.avatar, l, t: Date.now() });
+  const b64 = btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  let sum = 0; for (const ch of b64) sum = (sum * 31 + ch.charCodeAt(0)) % 1296;
+  return 'BDF1.' + b64 + '.' + sum.toString(36).padStart(2, '0');
+}
+function drawCert(s) {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 840; const x = c.getContext('2d');
+  const g = x.createLinearGradient(0, 0, 1200, 840); g.addColorStop(0, '#fff9e6'); g.addColorStop(1, '#ffeec2'); x.fillStyle = g; x.fillRect(0, 0, 1200, 840);
+  x.strokeStyle = '#23324a'; x.lineWidth = 10; x.strokeRect(30, 30, 1140, 780); x.strokeStyle = '#d4a017'; x.lineWidth = 4; x.strokeRect(50, 50, 1100, 740);
+  x.fillStyle = '#4fa6e6'; x.globalAlpha = 0.12; x.beginPath(); x.ellipse(960, 560, 120, 220, -0.3, 0, 7); x.fill(); x.globalAlpha = 1;
+  x.textAlign = 'center'; x.fillStyle = '#23324a';
+  x.font = '64px "Huninn","Noto Sans TC",sans-serif'; x.fillText('寶島公民探險記・通關證書', 600, 160);
+  x.font = '700 28px "Noto Sans TC",sans-serif'; x.fillStyle = '#5a6a85'; x.fillText('翰林版 六上社會　第三單元・第四單元', 600, 212);
+  x.fillStyle = '#23324a'; x.font = '700 34px "Noto Sans TC",sans-serif'; x.fillText(`茲證明　${P.cls} 班　${P.seat} 號`, 600, 300);
+  x.font = '80px "Huninn","Noto Sans TC",sans-serif'; x.fillStyle = '#c0392b'; x.fillText(P.name, 600, 395);
+  const ratio = s.stars / MAX_STARS, title = ratio >= 0.9 ? '寶島公民大師' : ratio >= 0.75 ? '寶島公民達人' : ratio >= 0.6 ? '寶島公民探險家' : '寶島公民見習生';
+  x.fillStyle = '#23324a'; x.font = '700 30px "Noto Sans TC",sans-serif';
+  x.fillText(`完成 ${LEVELS.length} 個關卡挑戰，登上玉山之巔，`, 600, 470);
+  x.fillText(`收集郵票 ${s.stamps} 枚（金郵票 ${s.gold} 枚）、星星 ${s.stars} 顆，特頒「${title}」稱號。`, 600, 516);
+  x.font = '60px "Apple Color Emoji","Segoe UI Emoji",sans-serif'; x.fillText('🏝️ 🏔️ 📮 🐦', 600, 610);
+  const d = new Date(); x.font = '700 26px "Noto Sans TC",sans-serif'; x.fillStyle = '#5a6a85'; x.fillText(`中華民國 ${d.getFullYear() - 1911} 年 ${d.getMonth() + 1} 月 ${d.getDate()} 日`, 600, 720);
+  x.save(); x.translate(1010, 690); x.rotate(-0.15); x.strokeStyle = '#c0392b'; x.lineWidth = 7; x.beginPath(); x.arc(0, 0, 78, 0, 7); x.stroke(); x.lineWidth = 3; x.beginPath(); x.arc(0, 0, 64, 0, 7); x.stroke();
+  x.fillStyle = '#c0392b'; x.font = '34px "Huninn","Noto Sans TC",sans-serif'; x.fillText('寶島', 0, -6); x.fillText('公民', 0, 34); x.restore();
+  return c.toDataURL('image/png');
+}
+
+/* =================== 啟動 =================== */
+function boot() {
+  resize(); buildTerrain(); buildOcean(); buildDecor(); buildMarkers();
+  camera.position.set(-10, 320, 300); controls.target.set(-10, 0, 0); controls.update();
+  applyQuality(); loop();
+  setTimeout(() => { $('#loading').style.opacity = 0; setTimeout(() => $('#loading').remove(), 500); }, 250);
+  sceneActive = true; renderer.render(scene, camera);
+  showLogin();
+  if (API.on()) API.get({ action: 'config' }, 8000).then(r => { if (r && r.ok) applyConfig(r.config); }).catch(() => {});
+  flushQueue();
+}
+// 測試用掛鉤
+window.__game = {
+  get P() { return P; }, get Q() { return Q; }, get bird() { return bird; }, boats, heightAt, birdPath, camera, controls, LV, T, stats, startLevel, selectLevel, logout, makeCode, MENU,
+  answer(correct = true) { if (!Q || !Q.cur) return; const ro = document.getElementById('readOk'); if (ro) ro.click(); const { q, s } = Q.cur; if (Q.cur.answered) return; if (correct) T[q.t].solve(q, s); else { T[q.t].solve(q, s); if (q.t === 'choice') s.sel = (q.a + 1) % q.o.length; else if (q.t === 'tf') s.sel = !q.a; else if (q.t === 'multi') s.sel = new Set([q.o.length - 1]); else if (q.t === 'order') s.seq.reverse(); else if (q.t === 'match') { s.pair[0] = 1; s.pair[1] = 0; } else if (q.t === 'classify') s.place[0] = (q.i[0][1] + 1) % q.c.length; } submit(); },
+  next() { const b = document.getElementById('nextQ'); if (b) b.click(); }
+};
+setTimeout(boot, 60);
+</script>
+</body>
+</html>
